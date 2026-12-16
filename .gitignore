@@ -22,3 +22,6 @@ dist/
 *.log
 *.tar.gz
 *.zip
+
+# Worlds made from the command line
+harness/out/

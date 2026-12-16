@@ -1,0 +1,7 @@
+{
+  "name": "harness-model-local",
+  "main": "model.ts",
+  "compatibility_date": "2026-06-01",
+  "account_id": "4dc5a165a1b4a545c3c4dc78b682adbb",
+  "ai": { "binding": "AI" }
+}

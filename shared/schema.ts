@@ -3,6 +3,7 @@ import { index, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import type { SessionData } from "express-session";
 import { z } from "zod";
 import { createdAt, id, int, json, timestamp } from "./columns";
+import type { World } from "./world";
 
 // A user starts as a guest (no username) the first time they save. Choosing a username
 // and password keeps the same row, so nothing they saved is lost.
@@ -77,6 +78,13 @@ export const palaces = sqliteTable(
   },
   (table) => [index("palaces_user").on(table.userId)],
 );
+
+/** Worlds already made, by topic, so the same topic is only written once. */
+export const worlds = sqliteTable("worlds", {
+  topic: text("topic").primaryKey(),
+  world: json<World>("world").notNull(),
+  createdAt: createdAt("created_at").notNull(),
+});
 
 export const sessions = sqliteTable(
   "sessions",
