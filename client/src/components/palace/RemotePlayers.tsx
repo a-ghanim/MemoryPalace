@@ -1,8 +1,12 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { useMultiplayer, type RemotePlayer } from "@/lib/hooks/useMultiplayer";
-import { Text } from "@react-three/drei";
+import { Billboard, Text } from "@react-three/drei";
+import labelFont from "@fontsource/inter/files/inter-latin-600-normal.woff?url";
+import { useNavState } from "./KeyboardNavigation";
+
+const SEND_EVERY_MS = 100;
 
 function RemotePlayerMesh({ player }: { player: RemotePlayer }) {
   const groupRef = useRef<THREE.Group>(null);
@@ -12,7 +16,7 @@ function RemotePlayerMesh({ player }: { player: RemotePlayer }) {
   useFrame(() => {
     if (!groupRef.current) return;
 
-    targetPosition.current.set(...player.position);
+    targetPosition.current.set(player.position[0], 0.8, player.position[2]);
     targetRotation.current = player.rotation;
 
     groupRef.current.position.lerp(targetPosition.current, 0.1);
@@ -24,7 +28,7 @@ function RemotePlayerMesh({ player }: { player: RemotePlayer }) {
   });
 
   return (
-    <group ref={groupRef} position={player.position}>
+    <group ref={groupRef} position={[player.position[0], 0.8, player.position[2]]}>
       <mesh castShadow>
         <capsuleGeometry args={[0.3, 1, 4, 8]} />
         <meshStandardMaterial
@@ -43,8 +47,9 @@ function RemotePlayerMesh({ player }: { player: RemotePlayer }) {
         />
       </mesh>
       
+      <Billboard position={[0, 1.5, 0]}>
       <Text
-        position={[0, 1.5, 0]}
+        font={labelFont}
         fontSize={0.2}
         color="white"
         anchorX="center"
@@ -54,19 +59,27 @@ function RemotePlayerMesh({ player }: { player: RemotePlayer }) {
       >
         {player.name}
       </Text>
-      
-      <pointLight
-        color={player.color}
-        intensity={0.5}
-        distance={3}
-        position={[0, 0.5, 0]}
-      />
+      </Billboard>
     </group>
   );
 }
 
 export default function RemotePlayers() {
   const remotePlayers = useMultiplayer((state) => state.remotePlayers);
+  const roomId = useMultiplayer((state) => state.roomId);
+
+  useEffect(() => {
+    if (!roomId) return;
+    let last = "";
+    const timer = setInterval(() => {
+      const { position, rotation } = useNavState.getState();
+      const now = JSON.stringify([...position, rotation].map((n) => n.toFixed(2)));
+      if (now === last) return;
+      last = now;
+      useMultiplayer.getState().sendPosition(position, rotation);
+    }, SEND_EVERY_MS);
+    return () => clearInterval(timer);
+  }, [roomId]);
 
   return (
     <group>

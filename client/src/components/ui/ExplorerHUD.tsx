@@ -1,365 +1,245 @@
 import { useState } from "react";
-import { useMemoryPalace } from "@/lib/stores/useMemoryPalace";
+import { landmarkFor } from "@shared/landmarks";
 import { useNavState } from "@/components/palace/KeyboardNavigation";
-import { useAuth } from "@/lib/hooks/useAuth";
-import AuthModal from "./AuthModal";
+import { useMultiplayer } from "@/lib/hooks/useMultiplayer";
+import { useMemoryPalace, type MemoryNode } from "@/lib/stores/useMemoryPalace";
+import MultiplayerPanel from "./MultiplayerPanel";
+
+function Key({ children }: { children: string }) {
+  return <strong className="whitespace-nowrap">{children}</strong>;
+}
+
+function Controls({ freeRoam }: { freeRoam: boolean }) {
+  return (
+    <div className="hidden lg:block fixed top-4 right-4 p-4 paper-card-overlay" style={{ position: "fixed" }}>
+      <h2 className="paper-title text-lg mb-2">Controls</h2>
+      <dl className="paper-text text-sm grid grid-cols-[auto_auto] gap-x-4 gap-y-1" style={{ color: "#555" }}>
+        {freeRoam ? (
+          <>
+            <dt><Key>W A S D</Key></dt><dd>Walk</dd>
+            <dt><Key>Click</Key></dt><dd>Look with the mouse</dd>
+            <dt><Key>Esc</Key></dt><dd>Free the mouse</dd>
+            <dt><Key>F</Key></dt><dd>Guided walk</dd>
+          </>
+        ) : (
+          <>
+            <dt><Key>← →</Key></dt><dd>Previous, next</dd>
+            <dt><Key>1 to 9</Key></dt><dd>Go to a memory</dd>
+            <dt><Key>Esc</Key></dt><dd>See it all</dd>
+            <dt><Key>F</Key></dt><dd>Free roam</dd>
+          </>
+        )}
+        <dt><Key>H</Key></dt><dd>Hide the panels</dd>
+      </dl>
+    </div>
+  );
+}
+
+function MemoryCard({ node, index }: { node: MemoryNode; index: number }) {
+  const rooms = useMemoryPalace((state) => state.rooms);
+  const count = useMemoryPalace((state) => state.nodes.length);
+  const updateNodeContent = useMemoryPalace((state) => state.updateNodeContent);
+  const selectNode = useMemoryPalace((state) => state.selectNode);
+  const goTo = useNavState((state) => state.goTo);
+  const [draft, setDraft] = useState<string | null>(null);
+
+  return (
+    <section
+      aria-label="Memory"
+      className="paper-card-overlay p-4 sm:p-5 flex flex-col inset-x-2 bottom-2 max-h-[52vh] md:inset-x-auto md:right-4 md:bottom-4 md:w-96 md:max-h-[62vh]"
+      style={{ position: "fixed" }}
+    >
+      <div className="flex justify-between items-start gap-3">
+        <div>
+          <p className="paper-text text-sm" style={{ color: "#666" }}>
+            {rooms[node.roomIndex]?.name}, on the {landmarkFor(index)}
+          </p>
+          <h2 className="text-xl paper-title">{node.title}</h2>
+        </div>
+        <button onClick={() => selectNode(null)} aria-label="Close" className="paper-text hover:opacity-60 text-xl">✕</button>
+      </div>
+
+      <div className="overflow-y-auto my-3 flex-1 min-h-0">
+        {draft === null ? (
+          <>
+            {node.mnemonic && (
+              <div className="p-3 rounded mb-3" style={{ backgroundColor: "#fff3d1", border: "1px dashed #b98500" }}>
+                <p className="paper-text font-bold text-sm mb-1" style={{ color: "#7a5600" }}>Memory trick</p>
+                <p className="paper-text" style={{ lineHeight: 1.5 }}>{node.mnemonic}</p>
+              </div>
+            )}
+            <p className="paper-text whitespace-pre-line" style={{ lineHeight: 1.6 }}>{node.content}</p>
+          </>
+        ) : (
+          <textarea
+            aria-label="Memory text"
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            maxLength={4000}
+            className="paper-input resize-none"
+            style={{ height: "9rem" }}
+            autoFocus
+          />
+        )}
+      </div>
+
+      {draft === null ? (
+        <div className="flex items-center gap-2">
+          <button onClick={() => goTo((index - 1 + count) % count)} className="flex-1 paper-btn" style={{ paddingInline: "0.5rem" }}>← Prev</button>
+          <span className="paper-text text-sm whitespace-nowrap" style={{ color: "#555" }}>{index + 1} of {count}</span>
+          <button onClick={() => goTo((index + 1) % count)} className="flex-1 paper-btn" style={{ paddingInline: "0.5rem" }}>Next →</button>
+          <button onClick={() => setDraft(node.content)} className="paper-btn" style={{ paddingInline: "0.75rem" }}>Edit</button>
+        </div>
+      ) : (
+        <div className="flex gap-2">
+          <button
+            onClick={() => {
+              updateNodeContent(node.id, draft.trim() || node.content);
+              setDraft(null);
+            }}
+            className="flex-1 paper-btn paper-btn-primary"
+          >
+            Done
+          </button>
+          <button onClick={() => setDraft(null)} className="flex-1 paper-btn">Cancel</button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function SaveDialog({ onClose }: { onClose: () => void }) {
+  const palaceName = useMemoryPalace((state) => state.palaceName);
+  const setPalaceName = useMemoryPalace((state) => state.setPalaceName);
+  const savePalace = useMemoryPalace((state) => state.savePalace);
+  const isLoading = useMemoryPalace((state) => state.isLoading);
+
+  return (
+    <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-50" onClick={onClose}>
+      <form
+        role="dialog"
+        aria-label="Save palace"
+        className="paper-card p-6 max-w-sm w-full mx-4"
+        onClick={(event) => event.stopPropagation()}
+        onSubmit={async (event) => {
+          event.preventDefault();
+          await savePalace();
+          onClose();
+        }}
+      >
+        <h2 className="text-xl paper-title mb-4">Save palace</h2>
+        <label htmlFor="palace-name" className="paper-label">Name</label>
+        <input
+          id="palace-name"
+          value={palaceName}
+          onChange={(event) => setPalaceName(event.target.value)}
+          maxLength={80}
+          autoFocus
+          className="paper-input mb-4"
+        />
+        <div className="flex gap-3">
+          <button type="submit" disabled={isLoading} className="flex-1 paper-btn paper-btn-primary">
+            {isLoading ? "Saving…" : "Save"}
+          </button>
+          <button type="button" onClick={onClose} className="flex-1 paper-btn">Cancel</button>
+        </div>
+      </form>
+    </div>
+  );
+}
 
 export default function ExplorerHUD() {
-  const { user } = useAuth();
-  const [showAuthModal, setShowAuthModal] = useState(false);
   const nodes = useMemoryPalace((state) => state.nodes);
   const rooms = useMemoryPalace((state) => state.rooms);
   const selectedNodeId = useMemoryPalace((state) => state.selectedNodeId);
-  const selectNode = useMemoryPalace((state) => state.selectNode);
-  const updateNodeContent = useMemoryPalace((state) => state.updateNodeContent);
-  const reset = useMemoryPalace((state) => state.reset);
-  const savePalace = useMemoryPalace((state) => state.savePalace);
   const palaceName = useMemoryPalace((state) => state.palaceName);
-  const setPalaceName = useMemoryPalace((state) => state.setPalaceName);
   const currentPalaceId = useMemoryPalace((state) => state.currentPalaceId);
-  const isLoading = useMemoryPalace((state) => state.isLoading);
-  const getDueCount = useMemoryPalace((state) => state.getDueCount);
+  const dueCount = useMemoryPalace((state) => state.getDueCount());
   const startReviewSession = useMemoryPalace((state) => state.startReviewSession);
-  
-  const hideUI = useNavState((s) => s.hideUI);
-  const freeNavigation = useNavState((s) => s.freeNavigation);
+  const reset = useMemoryPalace((state) => state.reset);
+  const notice = useMemoryPalace((state) => state.notice);
+  const setNotice = useMemoryPalace((state) => state.setNotice);
 
-  const [isEditing, setIsEditing] = useState(false);
-  const [editContent, setEditContent] = useState("");
-  const [showSaveDialog, setShowSaveDialog] = useState(false);
-  const [saveSuccess, setSaveSuccess] = useState(false);
-  const [expandedContent, setExpandedContent] = useState(false);
+  const hideUI = useNavState((state) => state.hideUI);
+  const toggleHideUI = useNavState((state) => state.toggleHideUI);
+  const freeNavigation = useNavState((state) => state.freeNavigation);
+  const currentNodeIndex = useNavState((state) => state.currentNodeIndex);
+  const goTo = useNavState((state) => state.goTo);
 
-  const currentNodeIndex = useNavState((s) => s.currentNodeIndex);
-  const setCurrentNodeIndex = useNavState((s) => s.setCurrentNodeIndex);
-  const setTargetPosition = useNavState((s) => s.setTargetPosition);
+  const roomId = useMultiplayer((state) => state.roomId);
+  const companions = useMultiplayer((state) => state.remotePlayers.length);
+  const leave = useMultiplayer((state) => state.leave);
 
-  const selectedNode = nodes.find((n) => n.id === selectedNodeId);
-
-  const navigateToNode = (index: number) => {
-    if (index >= 0 && index < nodes.length) {
-      setCurrentNodeIndex(index);
-      const node = nodes[index];
-      setTargetPosition([node.position[0] - 3, 3, node.position[2] + 4]);
-      selectNode(node.id);
-      setExpandedContent(false);
-    }
-  };
-
-  const goToNextNode = () => {
-    const newIndex = currentNodeIndex >= nodes.length - 1 ? 0 : currentNodeIndex + 1;
-    navigateToNode(newIndex);
-  };
-
-  const goToPrevNode = () => {
-    const newIndex = currentNodeIndex <= 0 ? nodes.length - 1 : currentNodeIndex - 1;
-    navigateToNode(newIndex);
-  };
-
-  const handleStartEdit = () => {
-    if (selectedNode) {
-      setEditContent(selectedNode.content);
-      setIsEditing(true);
-    }
-  };
-
-  const handleSaveEdit = () => {
-    if (selectedNode) {
-      updateNodeContent(selectedNode.id, editContent);
-      setIsEditing(false);
-    }
-  };
-
-  const handleCancelEdit = () => {
-    setIsEditing(false);
-    setEditContent("");
-  };
-
-  const handleSavePalace = async () => {
-    await savePalace();
-    setSaveSuccess(true);
-    setTimeout(() => {
-      setSaveSuccess(false);
-      setShowSaveDialog(false);
-    }, 1500);
-  };
+  const [dialog, setDialog] = useState<"save" | "together" | null>(null);
 
   if (hideUI) {
     return (
-      <div className="fixed bottom-4 left-4 paper-card-overlay px-3 py-2" style={{ opacity: 0.7 }}>
-        <div className="paper-text" style={{ fontSize: '0.75rem', color: '#555' }}>
-          <p><strong>H</strong> - Show UI</p>
-          <p><strong>F</strong> - {freeNavigation ? "Guided mode" : "Free roam"}</p>
-          {freeNavigation && <p><strong>Click</strong> to move freely</p>}
-        </div>
-      </div>
+      <button onClick={toggleHideUI} className="fixed bottom-4 left-4 paper-btn text-sm">
+        Show panels (H)
+      </button>
     );
   }
 
+  const selectedIndex = nodes.findIndex((node) => node.id === selectedNodeId);
+
   return (
     <>
-      {showAuthModal && <AuthModal onClose={() => setShowAuthModal(false)} />}
-      
-      {/* Pinned Topic Header */}
-      <div className="fixed top-4 left-1/2 -translate-x-1/2 paper-card-overlay px-6 py-3 text-center z-40">
-        <div className="paper-text" style={{ fontSize: '0.75rem', color: '#888', textTransform: 'uppercase', letterSpacing: '0.1em' }}>
-          Memorizing
-        </div>
-        <h1 className="paper-title text-xl" style={{ color: '#333', maxWidth: '400px' }}>
-          {palaceName || "Your Memory Palace"}
-        </h1>
-      </div>
+      {dialog === "save" && <SaveDialog onClose={() => setDialog(null)} />}
+      {dialog === "together" && <MultiplayerPanel onClose={() => setDialog(null)} />}
 
-      <div className="fixed top-24 left-4 p-4 paper-card-overlay max-w-xs">
-        <h2 className="text-lg paper-title mb-2">Palace Info</h2>
-        <div className="paper-text space-y-1" style={{ color: '#555' }}>
-          <p>{rooms.length} rooms</p>
-          <p>{nodes.length} memory nodes</p>
-          {currentPalaceId && (
-            <p style={{ color: '#2a6' }}>✓ Saved</p>
-          )}
-        </div>
-        <hr className="paper-divider" />
-        <div className="space-y-2">
-          {getDueCount() > 0 && (
-            <button
-              onClick={startReviewSession}
-              className="w-full paper-btn flex items-center justify-center gap-2"
-              style={{ borderColor: '#2a6', color: '#2a6', boxShadow: '3px 3px 0 #2a6' }}
-            >
-              <span>Review</span>
-              <span className="paper-tag" style={{ fontSize: '0.8rem', padding: '0.1rem 0.5rem' }}>
-                {getDueCount()} due
-              </span>
-            </button>
-          )}
-          <button
-            onClick={() => user ? setShowSaveDialog(true) : setShowAuthModal(true)}
-            disabled={isLoading}
-            className="w-full paper-btn paper-btn-primary disabled:opacity-50"
-          >
-            {isLoading ? "Saving..." : currentPalaceId ? "Update Palace" : "Save Palace"}
+      <header
+        className="paper-card-overlay p-3 md:p-4 top-2 inset-x-2 md:top-4 md:left-4 md:right-auto md:w-72"
+        style={{ position: "fixed" }}
+      >
+        <h1 className="text-lg md:text-xl paper-title truncate">{palaceName || "My palace"}</h1>
+        <p className="paper-text text-sm mb-3" style={{ color: "#555" }}>
+          {nodes.length} memories in {rooms.length} {rooms.length === 1 ? "room" : "rooms"}
+          {currentPalaceId && <span style={{ color: "#1c7a48" }}> · Saved</span>}
+        </p>
+        <div className="grid grid-cols-4 md:grid-cols-2 gap-2 text-sm [&>button]:!px-2 [&>button]:!text-sm">
+          <button onClick={startReviewSession} disabled={dueCount === 0} className="paper-btn paper-btn-primary">
+            Review<span className="hidden md:inline"> {dueCount > 0 ? `(${dueCount})` : ""}</span>
+          </button>
+          <button onClick={() => setDialog("save")} className="paper-btn">Save</button>
+          <button onClick={() => setDialog("together")} className="paper-btn">
+            {roomId ? `${companions + 1} here` : "Invite"}
           </button>
           <button
-            onClick={reset}
-            className="w-full paper-btn"
+            onClick={() => {
+              if (roomId) leave();
+              reset();
+            }}
+            className="paper-btn"
           >
-            New Palace
+            New
           </button>
         </div>
-      </div>
+      </header>
 
-      <div className="fixed top-24 right-4 p-4 paper-card-overlay max-w-xs">
-        <h3 className="paper-title text-lg mb-2">Controls</h3>
-        <div className="paper-text space-y-1" style={{ fontSize: '0.9rem', color: '#555' }}>
-          {freeNavigation ? (
-            <>
-              <p><strong>WASD</strong> - Move freely</p>
-              <p><strong>Mouse</strong> - Look around</p>
-              <p><strong>Click</strong> - Enable mouse look</p>
-            </>
-          ) : (
-            <>
-              <p><strong>← →</strong> or <strong>A D</strong> - Prev/Next node</p>
-              <p><strong>↑ ↓</strong> or <strong>W S</strong> - Jump 3 nodes</p>
-              <p><strong>Enter</strong> or <strong>Space</strong> - Expand</p>
-              <p><strong>1-9</strong> - Jump to node #</p>
-            </>
-          )}
-          <hr className="paper-divider my-2" />
-          <p><strong>H</strong> - Hide UI</p>
-          <p><strong>F</strong> - {freeNavigation ? "Guided mode" : "Free roam"}</p>
-          <p><strong>ESC</strong> - {freeNavigation ? "Exit mouse look" : "Overview"}</p>
-        </div>
-      </div>
-
-      <div className="fixed bottom-4 left-1/2 -translate-x-1/2 paper-card-overlay px-4 py-3">
-        <div className="flex items-center gap-3">
-          <button
-            onClick={goToPrevNode}
-            disabled={nodes.length === 0}
-            className="paper-btn disabled:opacity-50"
-            style={{ padding: '0.5rem 1rem' }}
-          >
-            ← Prev
-          </button>
-          <span className="paper-text" style={{ minWidth: '80px', textAlign: 'center' }}>
-            {nodes.length > 0 ? `${currentNodeIndex + 1} / ${nodes.length}` : "No nodes"}
-          </span>
-          <button
-            onClick={goToNextNode}
-            disabled={nodes.length === 0}
-            className="paper-btn disabled:opacity-50"
-            style={{ padding: '0.5rem 1rem' }}
-          >
-            Next →
-          </button>
-        </div>
-      </div>
-
-      {showSaveDialog && (
-        <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-50" onClick={() => setShowSaveDialog(false)}>
-          <div className="paper-card p-6 max-w-sm w-full mx-4" onClick={(e) => e.stopPropagation()}>
-            {saveSuccess ? (
-              <div className="text-center py-4">
-                <div className="text-4xl mb-2">✓</div>
-                <p className="paper-text font-bold" style={{ color: '#2a6' }}>Palace Saved!</p>
-              </div>
-            ) : (
-              <>
-                <h3 className="text-xl paper-title mb-4">Save Palace</h3>
-                <input
-                  type="text"
-                  value={palaceName}
-                  onChange={(e) => setPalaceName(e.target.value)}
-                  placeholder="Enter palace name..."
-                  className="paper-input mb-4"
-                />
-                <div className="flex gap-3">
-                  <button
-                    onClick={handleSavePalace}
-                    disabled={isLoading}
-                    className="flex-1 paper-btn paper-btn-primary disabled:opacity-50"
-                  >
-                    {isLoading ? "Saving..." : "Save"}
-                  </button>
-                  <button
-                    onClick={() => setShowSaveDialog(false)}
-                    className="flex-1 paper-btn"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
+      {notice && (
+        <div
+          role="status"
+          className="paper-card-overlay p-3 flex gap-3 items-start z-40 top-36 inset-x-2 md:top-4 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 md:w-96"
+          style={{ position: "fixed" }}
+        >
+          <p className="paper-text text-sm flex-1">{notice}</p>
+          <button onClick={() => setNotice("")} aria-label="Close" className="paper-text hover:opacity-60">✕</button>
         </div>
       )}
 
-      {selectedNode && (
-        <div className="fixed bottom-4 left-4 right-4 md:left-auto md:right-4 md:w-96 p-6 paper-card-overlay">
-          <div className="flex justify-between items-start mb-4">
-            <h3 className="text-xl paper-title">Memory Node</h3>
-            <button
-              onClick={() => selectNode(null)}
-              className="paper-text hover:opacity-60 transition-opacity text-xl"
-            >
-              ✕
-            </button>
-          </div>
-          
-          {isEditing ? (
-            <div className="space-y-3">
-              <textarea
-                value={editContent}
-                onChange={(e) => setEditContent(e.target.value)}
-                className="paper-input resize-none"
-                style={{ height: '8rem' }}
-                autoFocus
-              />
-              <div className="flex gap-2">
-                <button
-                  onClick={handleSaveEdit}
-                  className="flex-1 paper-btn paper-btn-primary"
-                >
-                  Save
-                </button>
-                <button
-                  onClick={handleCancelEdit}
-                  className="flex-1 paper-btn"
-                >
-                  Cancel
-                </button>
-              </div>
-            </div>
-          ) : (
-            <>
-              <div className="mb-3">
-                <h4 className="paper-text font-bold text-lg">{selectedNode.title}</h4>
-                <div className="flex items-center gap-2 mt-1">
-                  {selectedNode.category && (
-                    <span className="paper-tag">
-                      {selectedNode.category}
-                    </span>
-                  )}
-                  <span className="paper-text" style={{ fontSize: '0.85rem', color: '#888' }}>
-                    Room: {rooms[selectedNode.roomIndex]?.name || "Unknown"}
-                  </span>
-                </div>
-              </div>
-              
-              {!expandedContent ? (
-                <button
-                  onClick={() => setExpandedContent(true)}
-                  className="w-full paper-btn paper-btn-primary mb-3"
-                >
-                  Read Content
-                </button>
-              ) : (
-                <>
-                  <div
-                    className="p-4 rounded max-h-48 overflow-y-auto mb-3"
-                    style={{ 
-                      backgroundColor: '#f8f5ec',
-                      borderLeft: `4px solid ${selectedNode.color}`,
-                      border: '1px solid #ddd'
-                    }}
-                  >
-                    <p className="paper-text" style={{ lineHeight: 1.6 }}>{selectedNode.content}</p>
-                  </div>
-                  
-                  {selectedNode.mnemonic && (
-                    <div className="mb-3 p-3 rounded" style={{ backgroundColor: '#fff8e7', border: '1px dashed #c90' }}>
-                      <p className="paper-text font-bold" style={{ fontSize: '0.85rem', color: '#a70' }}>Memory Trick</p>
-                      <p className="paper-text">{selectedNode.mnemonic}</p>
-                    </div>
-                  )}
-                  
-                  {selectedNode.keywords && selectedNode.keywords.length > 0 && (
-                    <div className="mb-3 flex flex-wrap gap-1">
-                      {selectedNode.keywords.map((keyword, i) => (
-                        <span key={i} className="paper-tag" style={{ fontSize: '0.8rem' }}>
-                          {keyword}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                  
-                  <button
-                    onClick={() => setExpandedContent(false)}
-                    className="w-full paper-btn mb-3"
-                  >
-                    Collapse
-                  </button>
-                </>
-              )}
-              
-              <hr className="paper-divider" />
-              
-              <div className="flex gap-2">
-                <button
-                  onClick={goToPrevNode}
-                  className="flex-1 paper-btn"
-                >
-                  ← Prev
-                </button>
-                <button
-                  onClick={handleStartEdit}
-                  className="paper-btn"
-                  style={{ padding: '0.5rem 0.75rem' }}
-                >
-                  Edit
-                </button>
-                <button
-                  onClick={goToNextNode}
-                  className="flex-1 paper-btn"
-                >
-                  Next →
-                </button>
-              </div>
-            </>
-          )}
-        </div>
+      <Controls freeRoam={freeNavigation} />
+
+      {selectedIndex >= 0 && !freeNavigation ? (
+        <MemoryCard key={nodes[selectedIndex].id} node={nodes[selectedIndex]} index={selectedIndex} />
+      ) : (
+        !freeNavigation && (
+          <button
+            onClick={() => goTo(currentNodeIndex)}
+            className="fixed bottom-4 left-1/2 -translate-x-1/2 paper-btn paper-btn-primary"
+          >
+            Start walking
+          </button>
+        )
       )}
     </>
   );

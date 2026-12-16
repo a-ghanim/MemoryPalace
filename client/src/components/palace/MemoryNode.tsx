@@ -1,21 +1,15 @@
 import * as THREE from "three";
-import { useRef, useState, useMemo } from "react";
+import { useRef, useState } from "react";
 import { useFrame, ThreeEvent } from "@react-three/fiber";
-import { Text } from "@react-three/drei";
+import { Billboard, Text } from "@react-three/drei";
+import { landmarkFor, type Landmark } from "@shared/landmarks";
+import labelFont from "@fontsource/inter/files/inter-latin-600-normal.woff?url";
+import { useNavState } from "./KeyboardNavigation";
 import { MemoryNode as MemoryNodeType, useMemoryPalace } from "@/lib/stores/useMemoryPalace";
 
 interface MemoryNodeProps {
   node: MemoryNodeType;
   index: number;
-}
-
-type LandmarkType = "pedestal" | "chest" | "statue" | "bookstand" | "throne" | "vase" | "mirror" | "globe";
-
-const LANDMARK_TYPES: LandmarkType[] = ["pedestal", "chest", "statue", "bookstand", "throne", "vase", "mirror", "globe"];
-
-function getLandmarkForIndex(index: number, localIndex?: number): LandmarkType {
-  const idx = localIndex !== undefined ? localIndex : index;
-  return LANDMARK_TYPES[idx % LANDMARK_TYPES.length];
 }
 
 function Pedestal({ color, isSelected }: { color: string; isSelected: boolean }) {
@@ -238,9 +232,9 @@ function WorldGlobe({ color, isSelected }: { color: string; isSelected: boolean 
   );
 }
 
-function LandmarkObject({ landmark, color, isSelected }: { landmark: LandmarkType; color: string; isSelected: boolean }) {
+function LandmarkObject({ landmark, color, isSelected }: { landmark: Landmark; color: string; isSelected: boolean }) {
   switch (landmark) {
-    case "chest":
+    case "treasure chest":
       return <TreasureChest color={color} isSelected={isSelected} />;
     case "statue":
       return <Statue color={color} isSelected={isSelected} />;
@@ -263,13 +257,13 @@ function LandmarkObject({ landmark, color, isSelected }: { landmark: LandmarkTyp
 export default function MemoryNode({ node, index }: MemoryNodeProps) {
   const groupRef = useRef<THREE.Group>(null);
   const [hovered, setHovered] = useState(false);
-  const selectNode = useMemoryPalace((state) => state.selectNode);
+  const goTo = useNavState((state) => state.goTo);
   const selectedNodeId = useMemoryPalace((state) => state.selectedNodeId);
 
   const isSelected = selectedNodeId === node.id;
-  const landmark = useMemo(() => getLandmarkForIndex(index, node.localIndex), [index, node.localIndex]);
+  const landmark = landmarkFor(index);
 
-  useFrame((state) => {
+  useFrame(() => {
     if (groupRef.current) {
       const targetScale = isSelected ? 1.1 : hovered ? 1.05 : 1;
       const currentScale = groupRef.current.scale.x;
@@ -280,7 +274,7 @@ export default function MemoryNode({ node, index }: MemoryNodeProps) {
 
   const handleClick = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
-    selectNode(isSelected ? null : node.id);
+    goTo(index);
   };
 
   return (
@@ -294,9 +288,10 @@ export default function MemoryNode({ node, index }: MemoryNodeProps) {
       <LandmarkObject landmark={landmark} color={node.color} isSelected={isSelected} />
       
       {isSelected && (
+        <Billboard position={[0, 2.35, 0]}>
         <Text
-          position={[0, 2.2, 0]}
-          fontSize={0.25}
+          font={labelFont}
+          fontSize={0.22}
           color="#ffffff"
           anchorX="center"
           anchorY="middle"
@@ -306,15 +301,10 @@ export default function MemoryNode({ node, index }: MemoryNodeProps) {
         >
           {node.title}
         </Text>
+        </Billboard>
       )}
 
-      <pointLight
-        position={[0, 1.5, 0]}
-        intensity={isSelected ? 3 : hovered ? 1.5 : 0.5}
-        distance={8}
-        color={node.color}
-        decay={2}
-      />
+      {isSelected && <pointLight position={[0, 2.4, 0.6]} intensity={6} distance={8} color="#fff4d6" decay={2} />}
       
       {isSelected && (
         <mesh position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>

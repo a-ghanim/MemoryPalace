@@ -3,20 +3,21 @@ import { useThree, useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { useMemoryPalace } from "@/lib/stores/useMemoryPalace";
 import { create } from "zustand";
+import { viewpointFor } from "@/lib/viewpoint";
+
+const OVERVIEW: [number, number, number] = [0, 28, 34];
 
 interface NavState {
   currentNodeIndex: number;
   position: [number, number, number];
   targetPosition: [number, number, number];
   rotation: number;
-  initialized: boolean;
   freeNavigation: boolean;
   hideUI: boolean;
-  setCurrentNodeIndex: (index: number) => void;
   setPosition: (pos: [number, number, number]) => void;
   setTargetPosition: (pos: [number, number, number]) => void;
   setRotation: (rot: number) => void;
-  setInitialized: (val: boolean) => void;
+  goTo: (index: number) => void;
   toggleFreeNavigation: () => void;
   toggleHideUI: () => void;
 }
@@ -26,14 +27,18 @@ export const useNavState = create<NavState>((set) => ({
   position: [0, 4, 15],
   targetPosition: [0, 4, 15],
   rotation: 0,
-  initialized: false,
   freeNavigation: false,
   hideUI: false,
-  setCurrentNodeIndex: (index) => set({ currentNodeIndex: index }),
   setPosition: (pos) => set({ position: pos }),
   setTargetPosition: (pos) => set({ targetPosition: pos }),
   setRotation: (rot) => set({ rotation: rot }),
-  setInitialized: (val) => set({ initialized: val }),
+  goTo: (index) => {
+    const { nodes, rooms, selectNode } = useMemoryPalace.getState();
+    const node = nodes[index];
+    if (!node) return;
+    set({ currentNodeIndex: index, targetPosition: viewpointFor(node, rooms, nodes), freeNavigation: false });
+    selectNode(node.id);
+  },
   toggleFreeNavigation: () => set((state) => ({ freeNavigation: !state.freeNavigation })),
   toggleHideUI: () => set((state) => ({ hideUI: !state.hideUI })),
 }));
@@ -41,16 +46,16 @@ export const useNavState = create<NavState>((set) => ({
 export default function KeyboardNavigation() {
   const { camera } = useThree();
   const nodes = useMemoryPalace((state) => state.nodes);
+  const rooms = useMemoryPalace((state) => state.rooms);
   const selectNode = useMemoryPalace((state) => state.selectNode);
+  const selectedNodeId = useMemoryPalace((state) => state.selectedNodeId);
   
   const currentNodeIndex = useNavState((s) => s.currentNodeIndex);
-  const setCurrentNodeIndex = useNavState((s) => s.setCurrentNodeIndex);
+  const goTo = useNavState((s) => s.goTo);
   const targetPosition = useNavState((s) => s.targetPosition);
   const setTargetPosition = useNavState((s) => s.setTargetPosition);
   const setPosition = useNavState((s) => s.setPosition);
   const setRotation = useNavState((s) => s.setRotation);
-  const initialized = useNavState((s) => s.initialized);
-  const setInitialized = useNavState((s) => s.setInitialized);
   const freeNavigation = useNavState((s) => s.freeNavigation);
   const toggleFreeNavigation = useNavState((s) => s.toggleFreeNavigation);
   const toggleHideUI = useNavState((s) => s.toggleHideUI);
@@ -66,21 +71,16 @@ export default function KeyboardNavigation() {
     camera.lookAt(0, 1, 0);
   }, [camera]);
 
+  // A palace opens at its first memory. Edits replace nodes but keep the rooms.
+  const openedPalace = rooms[0]?.id;
   useEffect(() => {
-    if (nodes.length > 0 && !initialized) {
-      const node = nodes[0];
-      setCurrentNodeIndex(0);
-      setTargetPosition([node.position[0] - 3, 3, node.position[2] + 4]);
-      selectNode(node.id);
-      setInitialized(true);
-    }
-    if (nodes.length === 0) {
-      setInitialized(false);
-    }
-  }, [nodes, initialized, setCurrentNodeIndex, setTargetPosition, selectNode, setInitialized]);
+    if (openedPalace) goTo(0);
+  }, [openedPalace, goTo]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement;
+      if (e.metaKey || e.ctrlKey || e.altKey || target.closest("input, textarea, [role=dialog]")) return;
       keysPressed.current.add(e.key.toLowerCase());
       
       if (e.key === "h" || e.key === "H") {
@@ -128,33 +128,22 @@ export default function KeyboardNavigation() {
           break;
         case "Enter":
         case " ":
-          if (currentNodeIndex >= 0 && currentNodeIndex < nodes.length) {
-            selectNode(nodes[currentNodeIndex].id);
-          }
+          if (target.closest("button")) return;
+          e.preventDefault();
+          goTo(currentNodeIndex);
           return;
         case "Escape":
           selectNode(null);
-          newIndex = -1;
-          setTargetPosition([0, 4, 15]);
+          setTargetPosition(OVERVIEW);
           return;
-        default:
-          if (e.key >= "1" && e.key <= "9") {
-            const num = parseInt(e.key) - 1;
-            if (num < nodes.length) {
-              newIndex = num;
-            }
-          }
-          return;
+        default: {
+          const number = /^[1-9]$/.test(e.key) ? Number(e.key) : 0;
+          if (!number || number > nodes.length) return;
+          newIndex = number - 1;
+        }
       }
 
-      if (newIndex !== currentNodeIndex && newIndex >= 0 && newIndex < nodes.length) {
-        setCurrentNodeIndex(newIndex);
-        const node = nodes[newIndex];
-        const viewX = node.position[0] - 3;
-        const viewZ = node.position[2] + 4;
-        setTargetPosition([viewX, 3, viewZ]);
-        selectNode(node.id);
-      }
+      if (newIndex !== currentNodeIndex || !useMemoryPalace.getState().selectedNodeId) goTo(newIndex);
     };
     
     const handleKeyUp = (e: KeyboardEvent) => {
@@ -170,12 +159,10 @@ export default function KeyboardNavigation() {
       }
     };
     
-    const handleCanvasClick = () => {
-      if (freeNavigation) {
-        const canvas = document.querySelector("canvas");
-        if (canvas && !document.pointerLockElement) {
-          canvas.requestPointerLock();
-        }
+    const handleCanvasClick = (e: MouseEvent) => {
+      const canvas = e.target as HTMLElement;
+      if (freeNavigation && canvas.tagName === "CANVAS" && !document.pointerLockElement) {
+        canvas.requestPointerLock();
       }
     };
 
@@ -189,12 +176,24 @@ export default function KeyboardNavigation() {
       window.removeEventListener("mousemove", handleMouseMove);
       window.removeEventListener("click", handleCanvasClick);
     };
-  }, [nodes, currentNodeIndex, setCurrentNodeIndex, setTargetPosition, selectNode, freeNavigation, toggleFreeNavigation, toggleHideUI]);
+  }, [nodes, currentNodeIndex, goTo, setTargetPosition, selectNode, freeNavigation, toggleFreeNavigation, toggleHideUI]);
 
-  useFrame(() => {
+  // Free roam starts facing whatever you were looking at.
+  useEffect(() => {
+    if (!freeNavigation) return void document.exitPointerLock?.();
+    const { x, y } = new THREE.Euler().setFromQuaternion(camera.quaternion, "YXZ");
+    freeRotation.current = { x, y };
+    velocity.current.set(0, 0, 0);
+  }, [freeNavigation, camera]);
+
+  useFrame((_, delta) => {
+    // Speeds are per 60th of a second, whatever the screen's refresh rate.
+    const ticks = Math.min(delta, 0.1) * 60;
+    const ease = (perTick: number) => 1 - Math.pow(1 - perTick, ticks);
+
     if (freeNavigation) {
-      const MOVE_SPEED = 0.15;
-      const FRICTION = 0.9;
+      const MOVE_SPEED = 0.02 * ticks;
+      const FRICTION = Math.pow(0.85, ticks);
       
       const direction = new THREE.Vector3();
       if (keysPressed.current.has("w") || keysPressed.current.has("arrowup")) direction.z -= 1;
@@ -221,7 +220,7 @@ export default function KeyboardNavigation() {
       velocity.current.add(moveVector);
       velocity.current.multiplyScalar(FRICTION);
       
-      currentPos.current.add(velocity.current);
+      currentPos.current.addScaledVector(velocity.current, ticks);
       currentPos.current.y = Math.max(1, Math.min(20, currentPos.current.y));
       
       camera.position.copy(currentPos.current);
@@ -237,17 +236,17 @@ export default function KeyboardNavigation() {
       setRotation(rotation);
     } else {
       const target = new THREE.Vector3(targetPosition[0], targetPosition[1], targetPosition[2]);
-      currentPos.current.lerp(target, 0.05);
+      currentPos.current.lerp(target, ease(0.05));
       camera.position.copy(currentPos.current);
 
-      if (currentNodeIndex >= 0 && currentNodeIndex < nodes.length) {
+      if (selectedNodeId && nodes[currentNodeIndex]) {
         const node = nodes[currentNodeIndex];
         lookAtTarget.current.lerp(
-          new THREE.Vector3(node.position[0], 2, node.position[2]),
-          0.08
+          new THREE.Vector3(node.position[0], 1.3, node.position[2]),
+          ease(0.08)
         );
       } else {
-        lookAtTarget.current.lerp(new THREE.Vector3(0, 1, 0), 0.05);
+        lookAtTarget.current.lerp(new THREE.Vector3(0, 1, 0), ease(0.05));
       }
       
       camera.lookAt(lookAtTarget.current);

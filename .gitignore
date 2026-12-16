@@ -3,41 +3,22 @@ node_modules/
 
 # Build output
 dist/
-server/public/
+*.tsbuildinfo
 
 # Environment variables
 .env
-.env.local
-.env.*.local
+.env.*
+.dev.vars
 
-# OS files
+# Local Cloudflare state
+.wrangler/
+
+# OS and editor files
 .DS_Store
-Thumbs.db
-
-# Editor files
-*.swp
-*.swo
-*~
 .vscode/
 .idea/
 
-# TypeScript incremental build
-*.tsbuildinfo
-
-# Vite temp files
-vite.config.ts.*
-
-# Logs
+# Logs and archives
 *.log
-npm-debug.log*
-
-# Archives
 *.tar.gz
 *.zip
-
-# Replit artifacts (in case of re-export)
-.replit
-replit.md
-.breakpoints
-attached_assets/
-tmp/

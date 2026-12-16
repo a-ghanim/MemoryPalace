@@ -1,174 +1,142 @@
-import passport from "passport";
-import { Strategy as LocalStrategy } from "passport-local";
-import { Express } from "express";
+import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import { promisify } from "node:util";
+import type { Express, NextFunction, Request, Response } from "express";
 import session from "express-session";
-import { scrypt, randomBytes, timingSafeEqual } from "crypto";
-import { promisify } from "util";
-import { storage } from "./storage";
-import type { User } from "@shared/schema";
-import createMemoryStore from "memorystore";
+import { and, eq, isNull, lt } from "drizzle-orm";
 import { z } from "zod";
+import { palaces, users, type User } from "@shared/schema";
+import { db } from "./db";
+import { spend } from "./limits";
+import { DatabaseSessionStore } from "./sessionStore";
 
-const scryptAsync = promisify(scrypt);
+const DAY = 24 * 60 * 60 * 1000;
+const SESSION_LIFETIME = 30 * DAY;
 
-const HASH_LENGTH = 128;
-const SALT_LENGTH = 32;
-
-async function hashPassword(password: string): Promise<string> {
-  const salt = randomBytes(16).toString("hex");
-  const buf = (await scryptAsync(password, salt, 64)) as Buffer;
-  return `${buf.toString("hex")}${salt}`;
-}
-
-async function comparePasswords(supplied: string, stored: string): Promise<boolean> {
-  if (stored.length !== HASH_LENGTH + SALT_LENGTH) {
-    return false;
+declare module "express-session" {
+  interface SessionData {
+    userId: string;
   }
-  const hashed = stored.slice(0, HASH_LENGTH);
-  const salt = stored.slice(HASH_LENGTH);
-  const hashedBuf = Buffer.from(hashed, "hex");
-  const suppliedBuf = (await scryptAsync(supplied, salt, 64)) as Buffer;
-  return timingSafeEqual(hashedBuf, suppliedBuf);
 }
 
-const authInputSchema = z.object({
-  username: z.string().min(3, "Username must be at least 3 characters").max(50),
-  password: z.string().min(6, "Password must be at least 6 characters").max(100),
+const scryptAsync = promisify(scrypt) as (password: string, salt: string, length: number) => Promise<Buffer>;
+
+async function hashPassword(password: string) {
+  const salt = randomBytes(16).toString("hex");
+  return `${salt}:${(await scryptAsync(password, salt, 64)).toString("hex")}`;
+}
+
+async function passwordMatches(password: string, stored: string) {
+  const [salt, hash] = stored.split(":");
+  return timingSafeEqual(Buffer.from(hash, "hex"), await scryptAsync(password, salt, 64));
+}
+
+const credentials = z.object({
+  username: z.string().trim().min(3, "Username must be at least 3 characters").max(50, "Username is too long"),
+  password: z.string().min(8, "Password must be at least 8 characters").max(100, "Password is too long"),
 });
 
-declare global {
-  namespace Express {
-    interface User extends Omit<import("@shared/schema").User, "password"> {}
-  }
+function currentUser(req: Request): User | undefined {
+  if (!req.session.userId) return undefined;
+  return db.select().from(users).where(eq(users.id, req.session.userId)).get();
 }
 
-export function setupAuth(app: Express) {
-  const MemoryStore = createMemoryStore(session);
-
-  const sessionSettings: session.SessionOptions = {
-    secret: process.env.SESSION_SECRET || randomBytes(32).toString("hex"),
-    resave: false,
-    saveUninitialized: false,
-    store: new MemoryStore({
-      checkPeriod: 86400000,
-    }),
-    cookie: {
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-      httpOnly: true,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-    },
-  };
-
-  app.set("trust proxy", 1);
-  app.use(session(sessionSettings));
-  app.use(passport.initialize());
-  app.use(passport.session());
-
-  passport.use(
-    new LocalStrategy(async (username, password, done) => {
-      try {
-        const user = await storage.getUserByUsername(username);
-        if (!user) {
-          return done(null, false, { message: "Invalid username or password" });
-        }
-        const isValid = await comparePasswords(password, user.password);
-        if (!isValid) {
-          return done(null, false, { message: "Invalid username or password" });
-        }
-        return done(null, { id: user.id, username: user.username, createdAt: user.createdAt });
-      } catch (err) {
-        return done(err);
-      }
-    })
-  );
-
-  passport.serializeUser((user, done) => {
-    done(null, user.id);
-  });
-
-  passport.deserializeUser(async (id: number, done) => {
-    try {
-      const user = await storage.getUser(id);
-      if (user) {
-        done(null, { id: user.id, username: user.username, createdAt: user.createdAt });
-      } else {
-        done(null, false);
-      }
-    } catch (err) {
-      done(err);
-    }
-  });
-
-  app.post("/api/auth/register", async (req, res, next) => {
-    try {
-      const parsed = authInputSchema.safeParse(req.body);
-      if (!parsed.success) {
-        const firstError = parsed.error.errors[0]?.message || "Invalid input";
-        return res.status(400).json({ error: firstError });
-      }
-      
-      const { username, password } = parsed.data;
-
-      const existingUser = await storage.getUserByUsername(username);
-      if (existingUser) {
-        return res.status(400).json({ error: "Username already exists" });
-      }
-
-      const hashedPassword = await hashPassword(password);
-      const user = await storage.createUser({ username, password: hashedPassword });
-
-      req.login({ id: user.id, username: user.username, createdAt: user.createdAt }, (err) => {
-        if (err) return next(err);
-        res.status(201).json({ id: user.id, username: user.username });
-      });
-    } catch (error) {
-      console.error("Registration error:", error);
-      res.status(500).json({ error: "Registration failed" });
-    }
-  });
-
-  app.post("/api/auth/login", (req, res, next) => {
-    const parsed = authInputSchema.safeParse(req.body);
-    if (!parsed.success) {
-      return res.status(400).json({ error: "Invalid username or password" });
-    }
-    
-    passport.authenticate("local", (err: any, user: Express.User | false, info: any) => {
-      if (err) return next(err);
-      if (!user) {
-        return res.status(401).json({ error: info?.message || "Login failed" });
-      }
-      req.login(user, (err) => {
-        if (err) return next(err);
-        res.json({ id: user.id, username: user.username });
-      });
-    })(req, res, next);
-  });
-
-  app.post("/api/auth/logout", (req, res) => {
-    req.logout((err) => {
-      if (err) {
-        return res.status(500).json({ error: "Logout failed" });
-      }
-      res.json({ success: true });
+/** Starts a fresh session, so an old cookie can't be reused for the new user. */
+function signIn(req: Request, userId: string) {
+  return new Promise<void>((resolve, reject) => {
+    req.session.regenerate((error) => {
+      if (error) return reject(error);
+      req.session.userId = userId;
+      resolve();
     });
   });
+}
+
+const publicUser = (user: User) => ({ id: user.id, username: user.username });
+
+export function setupAuth(app: Express) {
+  const secret = process.env.SESSION_SECRET;
+  if (!secret) throw new Error("SESSION_SECRET is not set");
+
+  app.set("trust proxy", 1);
+  app.use(
+    session({
+      secret,
+      store: new DatabaseSessionStore(SESSION_LIFETIME),
+      resave: false,
+      saveUninitialized: false,
+      cookie: { httpOnly: true, sameSite: "lax", secure: "auto", maxAge: SESSION_LIFETIME },
+    }),
+  );
 
   app.get("/api/auth/me", (req, res) => {
-    if (req.isAuthenticated() && req.user) {
-      res.json({ id: req.user.id, username: req.user.username });
-    } else {
-      res.status(401).json({ error: "Not authenticated" });
+    const user = currentUser(req);
+    res.json(user ? publicUser(user) : null);
+  });
+
+  // Saving works without an account: the browser gets a guest of its own.
+  app.post("/api/auth/guest", async (req, res) => {
+    let user = currentUser(req);
+    if (!user) {
+      spend(req, "guest");
+      user = db.insert(users).values({}).returning().get();
+      await signIn(req, user.id);
     }
+    res.status(201).json(publicUser(user));
+  });
+
+  app.post("/api/auth/register", async (req, res) => {
+    const input = credentials.safeParse(req.body);
+    if (!input.success) return void res.status(400).json({ error: input.error.issues[0].message });
+    spend(req, "guest");
+
+    const { username } = input.data;
+    const password = await hashPassword(input.data.password);
+    if (db.select().from(users).where(eq(users.username, username)).get()) {
+      return void res.status(400).json({ error: "That username is taken" });
+    }
+
+    const guest = currentUser(req);
+    const user =
+      guest && !guest.username
+        ? db.update(users).set({ username, password }).where(eq(users.id, guest.id)).returning().get()
+        : db.insert(users).values({ username, password }).returning().get();
+    await signIn(req, user.id);
+    res.status(201).json(publicUser(user));
+  });
+
+  app.post("/api/auth/login", async (req, res) => {
+    const input = credentials.safeParse(req.body);
+    spend(req, "login");
+    const user = input.success
+      ? db.select().from(users).where(eq(users.username, input.data.username)).get()
+      : undefined;
+    if (!input.success || !user?.password || !(await passwordMatches(input.data.password, user.password))) {
+      return void res.status(401).json({ error: "Wrong username or password" });
+    }
+    // Palaces saved in this browser before signing in move to the account.
+    const guest = currentUser(req);
+    if (guest && !guest.username) {
+      db.update(palaces).set({ userId: user.id }).where(eq(palaces.userId, guest.id)).run();
+    }
+    await signIn(req, user.id);
+    res.json(publicUser(user));
+  });
+
+  app.post("/api/auth/logout", (req, res, next) => {
+    req.session.destroy((error) => (error ? next(error) : res.json({ success: true })));
   });
 }
 
-import type { Request, Response, NextFunction } from "express";
+export function requireUser(req: Request, res: Response, next: NextFunction) {
+  const user = currentUser(req);
+  if (!user) return void res.status(401).json({ error: "Sign in first" });
+  res.locals.userId = user.id;
+  next();
+}
 
-export function requireAuth(req: Request, res: Response, next: NextFunction) {
-  if (req.isAuthenticated()) {
-    return next();
-  }
-  res.status(401).json({ error: "Authentication required" });
+/** Guests have no username. Deleting one takes their palaces along. */
+export function deleteStaleGuests() {
+  db.delete(users)
+    .where(and(isNull(users.username), lt(users.createdAt, new Date(Date.now() - SESSION_LIFETIME))))
+    .run();
 }

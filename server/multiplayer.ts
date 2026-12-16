@@ -1,5 +1,22 @@
-import { WebSocketServer, WebSocket } from "ws";
-import type { Server } from "http";
+import { randomBytes } from "node:crypto";
+import { z } from "zod";
+import { palaceSchema, type PalaceData } from "@shared/schema";
+
+/**
+ * Visiting a palace together. The host's palace is copied to everyone who opens the invite
+ * link, and everyone sees where the others stand. Rooms live in memory, are never listed
+ * anywhere, and disappear when the last person leaves.
+ */
+const MAX = {
+  connections: 60,
+  connectionsPerVisitor: 12,
+  rooms: 20,
+  playersPerRoom: 8,
+  messageLength: 100_000,
+  messagesPerSecond: 25,
+};
+const IDLE_LIMIT = 10 * 60 * 1000;
+const COLORS = ["#E4572E", "#17BEBB", "#4C6FFF", "#E0A100", "#B5179E", "#2A9D4A", "#8B5CF6", "#D6336C"];
 
 interface Player {
   id: string;
@@ -11,266 +28,159 @@ interface Player {
 
 interface Room {
   id: string;
-  name: string;
-  hostId: string;
-  palaceId: number | null;
-  players: Map<string, Player>;
+  palace: PalaceData;
+  members: Set<Connection>;
 }
 
-interface ClientMessage {
-  type: "join" | "leave" | "move" | "create_room" | "join_room" | "leave_room" | "sync_palace";
-  payload: any;
+interface Connection {
+  socket: WebSocket;
+  visitor: string;
+  player: Player;
+  room?: Room;
+  windowStart: number;
+  messages: number;
+  idleTimer?: ReturnType<typeof setTimeout>;
 }
 
-interface ServerMessage {
-  type: "player_joined" | "player_left" | "player_moved" | "room_created" | "room_joined" | "room_list" | "palace_synced" | "error";
-  payload: any;
-}
-
+const connections = new Set<Connection>();
 const rooms = new Map<string, Room>();
-const playerConnections = new Map<string, { ws: WebSocket; roomId: string | null }>();
 
-function generateId(): string {
-  return Math.random().toString(36).substring(2, 9);
-}
+const playerName = z.string().trim().min(1).max(30);
+const coordinate = z.number().min(-200).max(200);
+const messageSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("create_room"), playerName, palace: palaceSchema }),
+  z.object({ type: z.literal("join_room"), playerName, roomId: z.string().max(40) }),
+  z.object({ type: z.literal("leave_room") }),
+  z.object({
+    type: z.literal("move"),
+    position: z.tuple([coordinate, coordinate, coordinate]),
+    rotation: z.number().min(-10).max(10),
+  }),
+]);
 
-function generatePlayerColor(): string {
-  const colors = [
-    "#FF6B6B", "#4ECDC4", "#45B7D1", "#96CEB4", 
-    "#FFEAA7", "#DDA0DD", "#98D8C8", "#F7DC6F"
-  ];
-  return colors[Math.floor(Math.random() * colors.length)];
-}
-
-function broadcastToRoom(roomId: string, message: ServerMessage, excludePlayerId?: string) {
-  const room = rooms.get(roomId);
-  if (!room) return;
-
-  room.players.forEach((_, playerId) => {
-    if (playerId === excludePlayerId) return;
-    const connection = playerConnections.get(playerId);
-    if (connection?.ws.readyState === WebSocket.OPEN) {
-      connection.ws.send(JSON.stringify(message));
-    }
-  });
-}
-
-function getRoomList(): { id: string; name: string; playerCount: number }[] {
-  return Array.from(rooms.values()).map((room) => ({
-    id: room.id,
-    name: room.name,
-    playerCount: room.players.size,
-  }));
-}
-
-export function setupMultiplayer(server: Server) {
-  const wss = new WebSocketServer({ server, path: "/ws/multiplayer" });
-
-  wss.on("connection", (ws) => {
-    const playerId = generateId();
-    const playerColor = generatePlayerColor();
-    
-    playerConnections.set(playerId, { ws, roomId: null });
-
-    ws.send(JSON.stringify({
-      type: "connected",
-      payload: { playerId, color: playerColor, rooms: getRoomList() },
-    }));
-
-    ws.on("message", (data) => {
-      try {
-        const message: ClientMessage = JSON.parse(data.toString());
-        handleMessage(playerId, message, ws);
-      } catch (error) {
-        console.error("Error parsing message:", error);
-      }
-    });
-
-    ws.on("close", () => {
-      const connection = playerConnections.get(playerId);
-      if (connection?.roomId) {
-        handleLeaveRoom(playerId, connection.roomId);
-      }
-      playerConnections.delete(playerId);
-    });
-  });
-
-  console.log("Multiplayer WebSocket server initialized");
-}
-
-function handleMessage(playerId: string, message: ClientMessage, ws: WebSocket) {
-  switch (message.type) {
-    case "create_room":
-      handleCreateRoom(playerId, message.payload);
-      break;
-    case "join_room":
-      handleJoinRoom(playerId, message.payload);
-      break;
-    case "leave_room":
-      const connection = playerConnections.get(playerId);
-      if (connection?.roomId) {
-        handleLeaveRoom(playerId, connection.roomId);
-      }
-      break;
-    case "move":
-      handlePlayerMove(playerId, message.payload);
-      break;
-    case "sync_palace":
-      handleSyncPalace(playerId, message.payload);
-      break;
+const send = (connection: Connection, message: object) => {
+  try {
+    connection.socket.send(JSON.stringify(message));
+  } catch {
+    // The socket closed between our check and the send; its close handler cleans up.
   }
+};
+
+function sendToOthers(from: Connection, message: object) {
+  from.room?.members.forEach((member) => member !== from && send(member, message));
 }
 
-function handleCreateRoom(playerId: string, payload: { name: string; playerName: string; palaceId?: number }) {
-  const roomId = generateId();
-  const connection = playerConnections.get(playerId);
-  
-  if (!connection) return;
-
-  const player: Player = {
-    id: playerId,
-    name: payload.playerName || `Player ${playerId.substring(0, 4)}`,
-    position: [0, 2, 10],
-    rotation: 0,
-    color: generatePlayerColor(),
-  };
-
-  const room: Room = {
-    id: roomId,
-    name: payload.name || `Room ${roomId}`,
-    hostId: playerId,
-    palaceId: payload.palaceId || null,
-    players: new Map([[playerId, player]]),
-  };
-
-  rooms.set(roomId, room);
-  connection.roomId = roomId;
-
-  connection.ws.send(JSON.stringify({
-    type: "room_created",
-    payload: {
-      roomId,
-      roomName: room.name,
-      isHost: true,
-      players: [player],
-    },
-  }));
-
-  wsBroadcastRoomList();
+function leaveRoom(connection: Connection) {
+  const { room } = connection;
+  if (!room) return;
+  sendToOthers(connection, { type: "player_left", playerId: connection.player.id });
+  room.members.delete(connection);
+  connection.room = undefined;
+  if (room.members.size === 0) rooms.delete(room.id);
 }
 
-function handleJoinRoom(playerId: string, payload: { roomId: string; playerName: string }) {
-  const room = rooms.get(payload.roomId);
-  const connection = playerConnections.get(playerId);
-  
-  if (!room || !connection) {
-    connection?.ws.send(JSON.stringify({
-      type: "error",
-      payload: { message: "Room not found" },
-    }));
+function enterRoom(connection: Connection, room: Room, name: string) {
+  leaveRoom(connection);
+  connection.player.name = name;
+  const taken = new Set([...room.members].map((member) => member.player.color));
+  connection.player.color = COLORS.find((color) => !taken.has(color)) ?? COLORS[0];
+  connection.room = room;
+  sendToOthers(connection, { type: "player_joined", player: connection.player });
+  send(connection, {
+    type: "room_joined",
+    roomId: room.id,
+    you: connection.player,
+    others: [...room.members].map((member) => member.player),
+    palace: room.palace,
+  });
+  room.members.add(connection);
+}
+
+function handle(connection: Connection, data: unknown) {
+  const { player } = connection;
+  let parsed;
+  try {
+    parsed = messageSchema.safeParse(JSON.parse(String(data)));
+  } catch {
     return;
   }
+  if (!parsed.success) return;
+  const message = parsed.data;
 
-  const player: Player = {
-    id: playerId,
-    name: payload.playerName || `Player ${playerId.substring(0, 4)}`,
-    position: [0, 2, 10],
-    rotation: 0,
-    color: generatePlayerColor(),
+  switch (message.type) {
+    case "create_room": {
+      if (rooms.size >= MAX.rooms) {
+        return send(connection, { type: "error", message: "All shared rooms are in use. Try again in a while." });
+      }
+      const room: Room = { id: randomBytes(9).toString("base64url"), palace: message.palace, members: new Set() };
+      rooms.set(room.id, room);
+      return enterRoom(connection, room, message.playerName);
+    }
+    case "join_room": {
+      const room = rooms.get(message.roomId);
+      if (!room) return send(connection, { type: "error", message: "This room has closed. Ask for a new invite link." });
+      if (room.members.has(connection)) return;
+      if (room.members.size >= MAX.playersPerRoom) {
+        return send(connection, { type: "error", message: "This room is full." });
+      }
+      return enterRoom(connection, room, message.playerName);
+    }
+    case "leave_room":
+      return leaveRoom(connection);
+    case "move":
+      player.position = message.position;
+      player.rotation = message.rotation;
+      return sendToOthers(connection, {
+        type: "player_moved",
+        playerId: player.id,
+        position: player.position,
+        rotation: player.rotation,
+      });
+  }
+}
+
+/** Takes over an accepted socket, or returns false when there is no room for another. */
+export function connectPlayer(socket: WebSocket, visitor: string): boolean {
+  const fromVisitor = [...connections].filter((connection) => connection.visitor === visitor).length;
+  if (connections.size >= MAX.connections || fromVisitor >= MAX.connectionsPerVisitor) return false;
+
+  const connection: Connection = {
+    socket,
+    visitor,
+    player: { id: randomBytes(6).toString("base64url"), name: "Guest", position: [0, 2, 10], rotation: 0, color: COLORS[0] },
+    windowStart: Date.now(),
+    messages: 0,
+  };
+  connections.add(connection);
+
+  const forget = () => {
+    clearTimeout(connection.idleTimer);
+    leaveRoom(connection);
+    connections.delete(connection);
+  };
+  const close = (code: number, reason: string) => {
+    forget();
+    socket.close(code, reason);
+  };
+  const waitForNext = () => {
+    clearTimeout(connection.idleTimer);
+    connection.idleTimer = setTimeout(() => close(1000, "idle"), IDLE_LIMIT);
   };
 
-  room.players.set(playerId, player);
-  connection.roomId = payload.roomId;
-
-  broadcastToRoom(payload.roomId, {
-    type: "player_joined",
-    payload: { player },
-  }, playerId);
-
-  connection.ws.send(JSON.stringify({
-    type: "room_joined",
-    payload: {
-      roomId: room.id,
-      roomName: room.name,
-      isHost: room.hostId === playerId,
-      players: Array.from(room.players.values()),
-      palaceId: room.palaceId,
-    },
-  }));
-
-  wsBroadcastRoomList();
-}
-
-function handleLeaveRoom(playerId: string, roomId: string) {
-  const room = rooms.get(roomId);
-  const connection = playerConnections.get(playerId);
-  
-  if (!room) return;
-
-  room.players.delete(playerId);
-  
-  if (connection) {
-    connection.roomId = null;
-  }
-
-  if (room.players.size === 0) {
-    rooms.delete(roomId);
-  } else {
-    if (room.hostId === playerId) {
-      room.hostId = Array.from(room.players.keys())[0];
+  socket.addEventListener("message", (event) => {
+    const now = Date.now();
+    if (now - connection.windowStart > 1000) {
+      connection.windowStart = now;
+      connection.messages = 0;
     }
-    
-    broadcastToRoom(roomId, {
-      type: "player_left",
-      payload: { playerId },
-    });
-  }
-
-  wsBroadcastRoomList();
-}
-
-function handlePlayerMove(playerId: string, payload: { position: [number, number, number]; rotation: number }) {
-  const connection = playerConnections.get(playerId);
-  if (!connection?.roomId) return;
-
-  const room = rooms.get(connection.roomId);
-  if (!room) return;
-
-  const player = room.players.get(playerId);
-  if (!player) return;
-
-  player.position = payload.position;
-  player.rotation = payload.rotation;
-
-  broadcastToRoom(connection.roomId, {
-    type: "player_moved",
-    payload: { playerId, position: payload.position, rotation: payload.rotation },
-  }, playerId);
-}
-
-function handleSyncPalace(playerId: string, payload: { palaceId: number }) {
-  const connection = playerConnections.get(playerId);
-  if (!connection?.roomId) return;
-
-  const room = rooms.get(connection.roomId);
-  if (!room || room.hostId !== playerId) return;
-
-  room.palaceId = payload.palaceId;
-
-  broadcastToRoom(connection.roomId, {
-    type: "palace_synced",
-    payload: { palaceId: payload.palaceId },
+    connection.messages += 1;
+    if (connection.messages > MAX.messagesPerSecond) return close(1008, "too many messages");
+    if (typeof event.data !== "string" || event.data.length > MAX.messageLength) return close(1009, "message too big");
+    waitForNext();
+    handle(connection, event.data);
   });
-}
-
-function wsBroadcastRoomList() {
-  const roomList = getRoomList();
-  playerConnections.forEach((connection) => {
-    if (connection.ws.readyState === WebSocket.OPEN && !connection.roomId) {
-      connection.ws.send(JSON.stringify({
-        type: "room_list",
-        payload: { rooms: roomList },
-      }));
-    }
-  });
+  socket.addEventListener("close", forget);
+  socket.addEventListener("error", forget);
+  waitForNext();
+  return true;
 }

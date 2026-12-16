@@ -1,0 +1,6 @@
+{
+  "name": "memory-palace",
+  "pages_build_output_dir": "../dist/public",
+  "compatibility_date": "2026-12-01",
+  "services": [{ "binding": "API", "service": "memory-palace-api" }]
+}

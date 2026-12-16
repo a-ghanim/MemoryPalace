@@ -1,81 +1,48 @@
 import { create } from "zustand";
 
 interface User {
-  id: number;
-  username: string;
+  id: string;
+  /** Guests have no username. */
+  username: string | null;
 }
 
 interface AuthState {
   user: User | null;
-  loading: boolean;
-  setUser: (user: User | null) => void;
-  setLoading: (loading: boolean) => void;
   checkAuth: () => Promise<void>;
+  /** Makes sure there is somebody to save for: a guest, if nobody has signed in. */
+  ensureUser: () => Promise<void>;
   login: (username: string, password: string) => Promise<void>;
   register: (username: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
 }
 
-export const useAuth = create<AuthState>((set) => ({
-  user: null,
-  loading: true,
+async function post(path: string, body: object = {}): Promise<User> {
+  const response = await fetch(`/api/auth/${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  }).catch(() => {
+    throw new Error("Can't reach the server. Check your connection and try again.");
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(data?.error ?? "Something went wrong. Try again.");
+  return data;
+}
 
-  setUser: (user) => set({ user }),
-  setLoading: (loading) => set({ loading }),
+export const useAuth = create<AuthState>((set, get) => ({
+  user: null,
 
   checkAuth: async () => {
-    try {
-      const res = await fetch("/api/auth/me", { credentials: "include" });
-      if (res.ok) {
-        const user = await res.json();
-        set({ user, loading: false });
-      } else {
-        set({ user: null, loading: false });
-      }
-    } catch {
-      set({ user: null, loading: false });
-    }
+    const response = await fetch("/api/auth/me").catch(() => null);
+    if (response?.ok) set({ user: await response.json() });
   },
-
-  login: async (username: string, password: string) => {
-    const res = await fetch("/api/auth/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: "include",
-      body: JSON.stringify({ username, password }),
-    });
-    
-    if (!res.ok) {
-      const data = await res.json();
-      throw new Error(data.error || "Login failed");
-    }
-    
-    const user = await res.json();
-    set({ user });
+  ensureUser: async () => {
+    if (!get().user) set({ user: await post("guest") });
   },
-
-  register: async (username: string, password: string) => {
-    const res = await fetch("/api/auth/register", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: "include",
-      body: JSON.stringify({ username, password }),
-    });
-    
-    if (!res.ok) {
-      const data = await res.json();
-      throw new Error(data.error || "Registration failed");
-    }
-    
-    const user = await res.json();
-    set({ user });
-  },
-
+  login: async (username, password) => set({ user: await post("login", { username, password }) }),
+  register: async (username, password) => set({ user: await post("register", { username, password }) }),
   logout: async () => {
-    await fetch("/api/auth/logout", {
-      method: "POST",
-      credentials: "include",
-    });
+    await post("logout");
     set({ user: null });
   },
 }));

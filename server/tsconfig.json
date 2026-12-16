@@ -1,0 +1,21 @@
+{
+  "extends": "../tsconfig.json",
+  "include": [
+    "./**/*",
+    "../shared/**/*",
+    "../drizzle/**/*"
+  ],
+  "compilerOptions": {
+    "tsBuildInfoFile": "../node_modules/typescript/tsbuildinfo-server",
+    "lib": [
+      "esnext"
+    ],
+    "types": [
+      "node",
+      "@cloudflare/workers-types"
+    ],
+    "resolveJsonModule": true,
+    "allowJs": true,
+    "target": "ESNext"
+  }
+}

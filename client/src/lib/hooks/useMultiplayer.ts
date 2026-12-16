@@ -1,4 +1,6 @@
 import { create } from "zustand";
+import type { PalaceData } from "@shared/schema";
+import { useMemoryPalace } from "@/lib/stores/useMemoryPalace";
 
 export interface RemotePlayer {
   id: string;
@@ -8,217 +10,104 @@ export interface RemotePlayer {
   color: string;
 }
 
-export interface MultiplayerRoom {
-  id: string;
-  name: string;
-  playerCount: number;
-}
+type ServerMessage =
+  | { type: "room_joined"; roomId: string; you: RemotePlayer; others: RemotePlayer[]; palace: PalaceData }
+  | { type: "player_joined"; player: RemotePlayer }
+  | { type: "player_left"; playerId: string }
+  | { type: "player_moved"; playerId: string; position: RemotePlayer["position"]; rotation: number }
+  | { type: "error"; message: string };
 
 interface MultiplayerState {
-  connected: boolean;
-  playerId: string | null;
-  playerColor: string;
+  status: "idle" | "connecting" | "in-room";
   roomId: string | null;
-  roomName: string | null;
-  isHost: boolean;
-  availableRooms: MultiplayerRoom[];
+  you: RemotePlayer | null;
   remotePlayers: RemotePlayer[];
-  ws: WebSocket | null;
   error: string | null;
 
-  connect: () => void;
-  disconnect: () => void;
-  createRoom: (name: string, playerName: string, palaceId?: number) => void;
-  joinRoom: (roomId: string, playerName: string) => void;
-  leaveRoom: () => void;
+  /** Opens a room around the palace on screen. */
+  share: (playerName: string) => void;
+  /** Enters somebody else's room and opens their palace. */
+  join: (roomId: string, playerName: string) => void;
+  leave: () => void;
   sendPosition: (position: [number, number, number], rotation: number) => void;
-  syncPalace: (palaceId: number) => void;
 }
 
-export const useMultiplayer = create<MultiplayerState>((set, get) => ({
-  connected: false,
-  playerId: null,
-  playerColor: "#FFFFFF",
-  roomId: null,
-  roomName: null,
-  isHost: false,
-  availableRooms: [],
-  remotePlayers: [],
-  ws: null,
-  error: null,
+export const invitedRoom = () => new URLSearchParams(window.location.search).get("visit");
+export const inviteLink = (roomId: string) => `${window.location.origin}/?visit=${roomId}`;
 
-  connect: () => {
-    const { ws } = get();
-    if (ws && ws.readyState === WebSocket.OPEN) return;
+const showInviteInAddress = (roomId: string | null) =>
+  window.history.replaceState(null, "", roomId ? inviteLink(roomId) : "/");
 
-    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-    const newWs = new WebSocket(`${protocol}//${window.location.host}/ws/multiplayer`);
+const ALONE = { status: "idle", roomId: null, you: null, remotePlayers: [] } as const;
 
-    newWs.onopen = () => {
-      set({ connected: true, error: null });
+let socket: WebSocket | null = null;
+
+export const useMultiplayer = create<MultiplayerState>((set, get) => {
+  const enter = (firstMessage: object) => {
+    socket?.close();
+    const ws = new WebSocket(`${window.location.origin.replace(/^http/, "ws")}/ws/multiplayer`);
+    socket = ws;
+    set({ ...ALONE, remotePlayers: [], status: "connecting", error: null });
+
+    ws.onopen = () => ws.send(JSON.stringify(firstMessage));
+    ws.onmessage = (event) => {
+      if (ws === socket) receive(JSON.parse(event.data));
     };
-
-    newWs.onclose = () => {
-      set({
-        connected: false,
-        playerId: null,
-        roomId: null,
-        roomName: null,
-        isHost: false,
-        remotePlayers: [],
-        ws: null,
-      });
+    ws.onclose = () => {
+      if (ws !== socket) return;
+      socket = null;
+      const { status, error } = get();
+      const reason = status === "in-room" ? "The connection closed. You're walking alone now." : "Couldn't connect. Try again in a minute.";
+      if (status === "in-room") showInviteInAddress(null);
+      set({ ...ALONE, remotePlayers: [], error: status === "idle" ? error : reason });
     };
+  };
 
-    newWs.onerror = () => {
-      set({ error: "Connection failed" });
-    };
-
-    newWs.onmessage = (event) => {
-      try {
-        const message = JSON.parse(event.data);
-        handleMessage(message, set, get);
-      } catch (error) {
-        console.error("Error parsing message:", error);
-      }
-    };
-
-    set({ ws: newWs });
-  },
-
-  disconnect: () => {
-    const { ws } = get();
-    if (ws) {
-      ws.close();
+  const receive = (message: ServerMessage) => {
+    const { remotePlayers } = get();
+    switch (message.type) {
+      case "room_joined":
+        // The host already has this palace open, with its own saved state.
+        if (useMemoryPalace.getState().phase === "input") useMemoryPalace.getState().visitPalace(message.palace);
+        showInviteInAddress(message.roomId);
+        return set({ status: "in-room", roomId: message.roomId, you: message.you, remotePlayers: message.others });
+      case "player_joined":
+        return set({ remotePlayers: [...remotePlayers, message.player] });
+      case "player_left":
+        return set({ remotePlayers: remotePlayers.filter((player) => player.id !== message.playerId) });
+      case "player_moved":
+        return set({
+          remotePlayers: remotePlayers.map((player) =>
+            player.id === message.playerId
+              ? { ...player, position: message.position, rotation: message.rotation }
+              : player,
+          ),
+        });
+      case "error":
+        set({ ...ALONE, remotePlayers: [], error: message.message });
+        socket?.close();
     }
-    set({
-      connected: false,
-      playerId: null,
-      roomId: null,
-      roomName: null,
-      isHost: false,
-      remotePlayers: [],
-      ws: null,
-    });
-  },
+  };
 
-  createRoom: (name: string, playerName: string, palaceId?: number) => {
-    const { ws } = get();
-    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+  return {
+    ...ALONE,
+    remotePlayers: [],
+    error: null,
 
-    ws.send(JSON.stringify({
-      type: "create_room",
-      payload: { name, playerName, palaceId },
-    }));
-  },
-
-  joinRoom: (roomId: string, playerName: string) => {
-    const { ws } = get();
-    if (!ws || ws.readyState !== WebSocket.OPEN) return;
-
-    ws.send(JSON.stringify({
-      type: "join_room",
-      payload: { roomId, playerName },
-    }));
-  },
-
-  leaveRoom: () => {
-    const { ws } = get();
-    if (!ws || ws.readyState !== WebSocket.OPEN) return;
-
-    ws.send(JSON.stringify({
-      type: "leave_room",
-      payload: {},
-    }));
-
-    set({
-      roomId: null,
-      roomName: null,
-      isHost: false,
-      remotePlayers: [],
-    });
-  },
-
-  sendPosition: (position: [number, number, number], rotation: number) => {
-    const { ws, roomId } = get();
-    if (!ws || ws.readyState !== WebSocket.OPEN || !roomId) return;
-
-    ws.send(JSON.stringify({
-      type: "move",
-      payload: { position, rotation },
-    }));
-  },
-
-  syncPalace: (palaceId: number) => {
-    const { ws, isHost } = get();
-    if (!ws || ws.readyState !== WebSocket.OPEN || !isHost) return;
-
-    ws.send(JSON.stringify({
-      type: "sync_palace",
-      payload: { palaceId },
-    }));
-  },
-}));
-
-function handleMessage(
-  message: any,
-  set: (partial: Partial<MultiplayerState>) => void,
-  get: () => MultiplayerState
-) {
-  switch (message.type) {
-    case "connected":
-      set({
-        playerId: message.payload.playerId,
-        playerColor: message.payload.color,
-        availableRooms: message.payload.rooms || [],
-      });
-      break;
-
-    case "room_created":
-    case "room_joined":
-      set({
-        roomId: message.payload.roomId,
-        roomName: message.payload.roomName,
-        isHost: message.payload.isHost,
-        remotePlayers: message.payload.players.filter(
-          (p: RemotePlayer) => p.id !== get().playerId
-        ),
-      });
-      break;
-
-    case "room_list":
-      set({ availableRooms: message.payload.rooms });
-      break;
-
-    case "player_joined":
-      set({
-        remotePlayers: [...get().remotePlayers, message.payload.player],
-      });
-      break;
-
-    case "player_left":
-      set({
-        remotePlayers: get().remotePlayers.filter(
-          (p) => p.id !== message.payload.playerId
-        ),
-      });
-      break;
-
-    case "player_moved":
-      set({
-        remotePlayers: get().remotePlayers.map((p) =>
-          p.id === message.payload.playerId
-            ? { ...p, position: message.payload.position, rotation: message.payload.rotation }
-            : p
-        ),
-      });
-      break;
-
-    case "palace_synced":
-      break;
-
-    case "error":
-      set({ error: message.payload.message });
-      break;
-  }
-}
+    share: (playerName) =>
+      enter({ type: "create_room", playerName, palace: useMemoryPalace.getState().palaceData() }),
+    join: (roomId, playerName) => enter({ type: "join_room", roomId, playerName }),
+    leave: () => {
+      const ws = socket;
+      socket = null;
+      ws?.close();
+      showInviteInAddress(null);
+      set({ ...ALONE, remotePlayers: [], error: null });
+    },
+    sendPosition: (position, rotation) => {
+      if (socket?.readyState === WebSocket.OPEN && get().status === "in-room") {
+        socket.send(JSON.stringify({ type: "move", position, rotation }));
+      }
+    },
+  };
+});

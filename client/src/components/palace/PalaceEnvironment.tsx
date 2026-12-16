@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { useRef, useMemo } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useTexture, Sky, Stars } from "@react-three/drei";
+import { blocksView } from "@/lib/viewpoint";
 import { useMemoryPalace, Room, PALACE_TEMPLATES, TemplateConfig, LayoutAlgorithm } from "@/lib/stores/useMemoryPalace";
 
 function TexturedFloor({ config, layoutAlgorithm }: { config: TemplateConfig; layoutAlgorithm: LayoutAlgorithm }) {
@@ -309,60 +310,6 @@ function GrandArchway({ position, rotation, config }: { position: [number, numbe
         />
       </mesh>
 
-      <pointLight position={[0, 5.5, 0.5]} intensity={0.8} distance={8} color={config.colors.ambient} decay={2} />
-    </group>
-  );
-}
-
-function OrnatePedestal({ position, config }: { position: [number, number, number]; config: TemplateConfig }) {
-  return (
-    <group position={position}>
-      <mesh position={[0, 0.2, 0]} castShadow receiveShadow>
-        <cylinderGeometry args={[0.75, 0.9, 0.4, 12]} />
-        <meshStandardMaterial 
-          color={config.colors.accent} 
-          metalness={0.25} 
-          roughness={0.2}
-        />
-      </mesh>
-
-      {Array.from({ length: 6 }).map((_, i) => {
-        const angle = (i / 6) * Math.PI * 2;
-        return (
-          <mesh 
-            key={i}
-            position={[Math.cos(angle) * 0.78, 0.2, Math.sin(angle) * 0.78]}
-            castShadow
-          >
-            <sphereGeometry args={[0.08, 8, 8]} />
-            <meshStandardMaterial 
-              color="#ffffff"
-              metalness={0.8}
-              roughness={0.1}
-            />
-          </mesh>
-        );
-      })}
-
-      <mesh position={[0, 0.6, 0]} castShadow receiveShadow>
-        <cylinderGeometry args={[0.55, 0.7, 0.5, 12]} />
-        <meshStandardMaterial 
-          color={config.colors.walls} 
-          metalness={0.15} 
-          roughness={0.25}
-        />
-      </mesh>
-
-      <mesh position={[0, 0.95, 0]} castShadow receiveShadow>
-        <cylinderGeometry args={[0.65, 0.55, 0.2, 12]} />
-        <meshStandardMaterial 
-          color={config.colors.accent} 
-          metalness={0.3} 
-          roughness={0.15}
-          emissive={config.colors.accent}
-          emissiveIntensity={0.1}
-        />
-      </mesh>
     </group>
   );
 }
@@ -370,7 +317,6 @@ function OrnatePedestal({ position, config }: { position: [number, number, numbe
 function AnimatedTorch({ position }: { position: [number, number, number] }) {
   const flameRef = useRef<THREE.Mesh>(null);
   const flameRef2 = useRef<THREE.Mesh>(null);
-  const lightRef = useRef<THREE.PointLight>(null);
   const offset = useMemo(() => Math.random() * 100, []);
 
   useFrame((state) => {
@@ -383,9 +329,6 @@ function AnimatedTorch({ position }: { position: [number, number, number] }) {
     if (flameRef2.current) {
       flameRef2.current.scale.y = 1 + Math.cos(time * 14) * 0.2;
       flameRef2.current.scale.x = 1 + Math.sin(time * 11) * 0.12;
-    }
-    if (lightRef.current) {
-      lightRef.current.intensity = 1.5 + Math.sin(time * 10) * 0.4;
     }
   });
 
@@ -411,21 +354,12 @@ function AnimatedTorch({ position }: { position: [number, number, number] }) {
         <meshBasicMaterial color="#ffdd66" transparent opacity={0.9} />
       </mesh>
 
-      <pointLight 
-        ref={lightRef}
-        position={[0, 1.1, 0]} 
-        intensity={1.5} 
-        distance={12} 
-        color="#ff9944"
-        decay={2}
-      />
     </group>
   );
 }
 
 function GlowingLantern({ position }: { position: [number, number, number] }) {
   const glowRef = useRef<THREE.Mesh>(null);
-  const lightRef = useRef<THREE.PointLight>(null);
   const offset = useMemo(() => Math.random() * 100, []);
 
   useFrame((state) => {
@@ -433,9 +367,6 @@ function GlowingLantern({ position }: { position: [number, number, number] }) {
     if (glowRef.current) {
       const material = glowRef.current.material as THREE.MeshStandardMaterial;
       material.emissiveIntensity = 1.2 + Math.sin(time * 3) * 0.3;
-    }
-    if (lightRef.current) {
-      lightRef.current.intensity = 1.2 + Math.sin(time * 3) * 0.3;
     }
   });
 
@@ -469,14 +400,6 @@ function GlowingLantern({ position }: { position: [number, number, number] }) {
         <meshStandardMaterial color="#443322" roughness={0.7} metalness={0.3} />
       </mesh>
 
-      <pointLight 
-        ref={lightRef}
-        position={[0, 1, 0]} 
-        intensity={1.2} 
-        distance={15} 
-        color="#ffcc88"
-        decay={2}
-      />
     </group>
   );
 }
@@ -541,7 +464,6 @@ function FloatingCrystal() {
         );
       })}
 
-      <pointLight position={[0, 0, 0]} intensity={3} distance={25} color="#aa77ff" />
     </group>
   );
 }
@@ -633,7 +555,6 @@ function MagicalFountain() {
         <pointsMaterial size={0.08} color="#aaddff" transparent opacity={0.7} />
       </points>
 
-      <pointLight position={[0, 4.5, 0]} intensity={2} distance={25} color="#66bbff" />
     </group>
   );
 }
@@ -697,7 +618,6 @@ function WorldGlobe() {
         <meshStandardMaterial color="#c9a227" metalness={0.7} roughness={0.2} />
       </mesh>
 
-      <pointLight position={[0, 5, 0]} intensity={2} distance={25} color="#ffffcc" />
     </group>
   );
 }
@@ -751,7 +671,6 @@ function AncientTree() {
         </mesh>
       </group>
 
-      <pointLight position={[0, 6, 0]} intensity={1.5} distance={25} color="#88ff88" />
     </group>
   );
 }
@@ -836,7 +755,6 @@ function CrystalChandelier({ position }: { position: [number, number, number] })
         </mesh>
       </group>
       
-      <pointLight position={[0, -0.5, 0]} intensity={3} distance={20} color="#ffffee" decay={2} />
     </group>
   );
 }
@@ -1320,16 +1238,12 @@ function Gazebo({ position }: { position: [number, number, number] }) {
 
 function GardenLampPost({ position }: { position: [number, number, number] }) {
   const glowRef = useRef<THREE.Mesh>(null);
-  const lightRef = useRef<THREE.PointLight>(null);
 
   useFrame((state) => {
     const time = state.clock.elapsedTime;
     if (glowRef.current) {
       const material = glowRef.current.material as THREE.MeshStandardMaterial;
       material.emissiveIntensity = 0.8 + Math.sin(time * 2) * 0.2;
-    }
-    if (lightRef.current) {
-      lightRef.current.intensity = 1 + Math.sin(time * 2) * 0.3;
     }
   });
 
@@ -1351,7 +1265,6 @@ function GardenLampPost({ position }: { position: [number, number, number] }) {
         <coneGeometry args={[0.25, 0.15, 4]} />
         <meshStandardMaterial color="#2a2a2a" metalness={0.5} roughness={0.6} />
       </mesh>
-      <pointLight ref={lightRef} position={[0, 3.4, 0]} intensity={1} distance={15} color="#ffcc88" decay={2} />
     </group>
   );
 }
@@ -1796,6 +1709,18 @@ function RoomChamber({ room, index, config, layoutAlgorithm }: { room: Room; ind
     });
   }, [sandTexture, woodTexture, grassTexture]);
 
+  const rooms = useMemoryPalace((state) => state.rooms);
+  const nodes = useMemoryPalace((state) => state.nodes);
+  // Props are left out where they would hide a memory or fill the spot a visitor looks from.
+  const clear = useMemo(() => {
+    const cache = new Map<string, boolean>();
+    return (px: number, pz: number, size: number) => {
+      const key = `${px} ${pz} ${size}`;
+      if (!cache.has(key)) cache.set(key, !blocksView(x + px, z + pz, size, rooms, nodes));
+      return cache.get(key)!;
+    };
+  }, [x, z, rooms, nodes]);
+
   const isGarden = config.id === "garden";
   const isLibrary = config.id === "library";
   const isMuseum = config.id === "museum";
@@ -1913,11 +1838,11 @@ function RoomChamber({ room, index, config, layoutAlgorithm }: { room: Room; ind
 
       {isGarden && (
         <>
-          {scatteredTrees.map((tree, i) => (
+          {scatteredTrees.filter((tree) => clear(tree.x, tree.z, 2 * tree.scale)).map((tree, i) => (
             <ScatteredTree key={`stree-${index}-${i}`} position={[tree.x, 0, tree.z]} scale={tree.scale} />
           ))}
           
-          {scatteredBushes.map((bush, i) => (
+          {scatteredBushes.filter((bush) => clear(bush.x, bush.z, 1.1 * bush.scale)).map((bush, i) => (
             <WildBush key={`bush-${index}-${i}`} position={[bush.x, 0, bush.z]} scale={bush.scale} />
           ))}
 
@@ -1973,23 +1898,23 @@ function RoomChamber({ room, index, config, layoutAlgorithm }: { room: Room; ind
           {Array.from({ length: 6 }).map((_, i) => {
             const angle = ((i + 0.3) / 6) * Math.PI * 2;
             const colors = ["#ff69b4", "#ff6347", "#ffd700", "#da70d6", "#87ceeb", "#ffa500"];
-            return <FlowerBed key={`flower-${index}-${i}`} position={[Math.cos(angle) * 5, 0, Math.sin(angle) * 5]} rotation={angle} flowerColor={colors[i]} />;
+            return clear(Math.cos(angle) * 5, Math.sin(angle) * 5, 0.8) && <FlowerBed key={`flower-${index}-${i}`} position={[Math.cos(angle) * 5, 0, Math.sin(angle) * 5]} rotation={angle} flowerColor={colors[i]} />;
           })}
 
-          {[0, Math.PI].map((angle, i) => (
+          {[0, Math.PI].filter((angle) => clear(Math.cos(angle) * 3.5, Math.sin(angle) * 3.5, 0.8)).map((angle, i) => (
             <GardenBench key={`bench-${index}-${i}`} position={[Math.cos(angle) * 3.5, 0, Math.sin(angle) * 3.5]} rotation={angle + Math.PI / 2} />
           ))}
 
-          {[Math.PI / 3, Math.PI * 2 / 3, Math.PI, Math.PI * 4 / 3, Math.PI * 5 / 3, 0].map((angle, i) => (
+          {[Math.PI / 3, Math.PI * 2 / 3, Math.PI, Math.PI * 4 / 3, Math.PI * 5 / 3, 0].filter((angle) => clear(Math.cos(angle) * 7, Math.sin(angle) * 7, 0.7)).map((angle, i) => (
             <Topiary key={`topiary-${index}-${i}`} position={[Math.cos(angle) * 7, 0, Math.sin(angle) * 7]} shape={["sphere", "cone", "spiral"][i % 3] as "sphere" | "cone" | "spiral"} />
           ))}
 
-          <GardenLampPost position={[4, 0, -4]} />
-          <GardenLampPost position={[-4, 0, 4]} />
+          {clear(4, -4, 0.3) && <GardenLampPost position={[4, 0, -4]} />}
+          {clear(-4, 4, 0.3) && <GardenLampPost position={[-4, 0, 4]} />}
 
-          {index % 3 === 0 && <BirdBath position={[3, 0, 3]} />}
-          {index % 3 === 1 && <GardenStoneCircle position={[0, 0, 0]} />}
-          {index % 3 === 2 && <Gazebo position={[0, 0, 0]} />}
+          {index % 3 === 0 && clear(3, 3, 0.7) && <BirdBath position={[3, 0, 3]} />}
+          {index % 3 === 1 && clear(0, 0, 1.2) && <GardenStoneCircle position={[0, 0, 0]} />}
+          {index % 3 === 2 && clear(0, 0, 2) && <Gazebo position={[0, 0, 0]} />}
 
           <GardenButterflies position={[0, 0, 0]} />
         </>
@@ -2007,11 +1932,11 @@ function RoomChamber({ room, index, config, layoutAlgorithm }: { room: Room; ind
               />
             );
           })}
-          {[Math.PI / 4, Math.PI * 5 / 4].map((angle, i) => (
+          {[Math.PI / 4, Math.PI * 5 / 4].filter((angle) => clear(Math.cos(angle) * 3.5, Math.sin(angle) * 3.5, 0.9)).map((angle, i) => (
             <ReadingDesk key={`desk-${index}-${i}`} position={[Math.cos(angle) * 3.5, 0, Math.sin(angle) * 3.5]} rotation={angle} />
           ))}
           <FloatingBooks position={[0, 0, 0]} />
-          <StudyGlobe position={[3, 0, 0]} />
+          {clear(3, 0, 0.6) && <StudyGlobe position={[3, 0, 0]} />}
           {Array.from({ length: 4 }).map((_, i) => {
             const angle = ((i + 0.25) / 4) * Math.PI * 2;
             return (
@@ -2026,7 +1951,7 @@ function RoomChamber({ room, index, config, layoutAlgorithm }: { room: Room; ind
           {Array.from({ length: 6 }).map((_, i) => {
             const angle = ((i + 0.5) / 6) * Math.PI * 2;
             const artifactTypes: ("vase" | "statue" | "scroll" | "gem")[] = ["vase", "statue", "scroll", "gem", "vase", "statue"];
-            return (
+            return clear(Math.cos(angle) * 4, Math.sin(angle) * 4, 0.7) && (
               <DisplayCase
                 key={`case-${index}-${i}`}
                 position={[Math.cos(angle) * 4, 0, Math.sin(angle) * 4]}
@@ -2037,12 +1962,12 @@ function RoomChamber({ room, index, config, layoutAlgorithm }: { room: Room; ind
           })}
           {[0, Math.PI * 2 / 3, Math.PI * 4 / 3].map((angle, i) => {
             const statueTypes: ("greek" | "egyptian" | "roman")[] = ["greek", "egyptian", "roman"];
-            return (
+            return clear(Math.cos(angle) * 2.5, Math.sin(angle) * 2.5, 0.6) && (
               <AncientStatue key={`statue-${index}-${i}`} position={[Math.cos(angle) * 2.5, 0, Math.sin(angle) * 2.5]} rotation={angle + Math.PI} type={statueTypes[i]} />
             );
           })}
-          <MuseumBench position={[0, 0, -3]} rotation={0} />
-          <MuseumBench position={[0, 0, 3]} rotation={Math.PI} />
+          {clear(0, -3, 0.8) && <MuseumBench position={[0, 0, -3]} rotation={0} />}
+          {clear(0, 3, 0.8) && <MuseumBench position={[0, 0, 3]} rotation={Math.PI} />}
         </>
       )}
 
@@ -2055,8 +1980,8 @@ function RoomChamber({ room, index, config, layoutAlgorithm }: { room: Room; ind
           {[Math.PI / 2, Math.PI * 3 / 2].map((angle, i) => (
             <OrnateMirror key={`mirror-${index}-${i}`} position={[Math.cos(angle) * (roomRadius - 0.3), wallHeight / 2, Math.sin(angle) * (roomRadius - 0.3)]} rotation={angle + Math.PI} />
           ))}
-          <ElegantChaise position={[3, 0, 0]} rotation={Math.PI / 2} />
-          <ElegantChaise position={[-3, 0, 0]} rotation={-Math.PI / 2} />
+          {clear(3, 0, 0.9) && <ElegantChaise position={[3, 0, 0]} rotation={Math.PI / 2} />}
+          {clear(-3, 0, 0.9) && <ElegantChaise position={[-3, 0, 0]} rotation={-Math.PI / 2} />}
         </>
       )}
 
@@ -2106,13 +2031,6 @@ function RoomChamber({ room, index, config, layoutAlgorithm }: { room: Room; ind
         })
       )}
 
-      <pointLight 
-        position={[0, isGarden ? 8 : wallHeight + 1, 0]} 
-        intensity={isGarden ? 2 : 1.2} 
-        distance={20} 
-        color={config.colors.ambient}
-        decay={2}
-      />
     </group>
   );
 }
@@ -2358,6 +2276,7 @@ function GardenGlobalBushes({ rooms }: { rooms: Room[] }) {
 }
 
 function GardenPathLamps({ rooms, layoutAlgorithm }: { rooms: Room[]; layoutAlgorithm: LayoutAlgorithm }) {
+  const nodes = useMemoryPalace((state) => state.nodes);
   const lamps = useMemo(() => {
     const result: { x: number; z: number }[] = [];
     
@@ -2394,7 +2313,7 @@ function GardenPathLamps({ rooms, layoutAlgorithm }: { rooms: Room[]; layoutAlgo
 
   return (
     <>
-      {lamps.map((lamp, i) => (
+      {lamps.filter((lamp) => !blocksView(lamp.x, lamp.z, 0.5, rooms, nodes)).map((lamp, i) => (
         <GardenLampPost key={`path-lamp-${i}`} position={[lamp.x, 0, lamp.z]} />
       ))}
     </>
@@ -2403,19 +2322,12 @@ function GardenPathLamps({ rooms, layoutAlgorithm }: { rooms: Room[]; layoutAlgo
 
 export default function PalaceEnvironment() {
   const rooms = useMemoryPalace((state) => state.rooms);
-  const nodes = useMemoryPalace((state) => state.nodes);
   const selectedTemplate = useMemoryPalace((state) => state.selectedTemplate);
   const layoutAlgorithm = useMemoryPalace((state) => state.layoutAlgorithm);
   
   const config = PALACE_TEMPLATES[selectedTemplate];
   const isGarden = config.id === "garden";
-
-  const pedestals = useMemo(() => {
-    return nodes.map((node) => ({
-      position: [node.position[0], 0, node.position[2]] as [number, number, number],
-      color: node.color,
-    }));
-  }, [nodes]);
+  const outerRooms = rooms.filter((room) => Math.hypot(room.position[0], room.position[2]) > 8);
 
   return (
     <group>
@@ -2424,9 +2336,8 @@ export default function PalaceEnvironment() {
       
       <TexturedFloor config={config} layoutAlgorithm={layoutAlgorithm} />
       
-      {!isGarden && <GrandRotunda config={config} />}
-      
-      {isGarden && <MagicalFountain />}
+      {/* Some layouts put a room in the middle. Then there is no centrepiece to walk around. */}
+      {outerRooms.length === rooms.length && (isGarden ? <MagicalFountain /> : <GrandRotunda config={config} />)}
       
       {isGarden && <GardenScatteredTrees rooms={rooms} />}
       {isGarden && <GardenGlobalBushes rooms={rooms} />}
@@ -2436,7 +2347,7 @@ export default function PalaceEnvironment() {
         <RoomChamber key={room.id} room={room} index={index} config={config} layoutAlgorithm={layoutAlgorithm} />
       ))}
 
-      {!isGarden && rooms.map((room) => (
+      {!isGarden && outerRooms.map((room) => (
         <StyledCorridor
           key={`corridor-${room.id}`}
           from={[0, 0, 0]}
@@ -2445,7 +2356,7 @@ export default function PalaceEnvironment() {
         />
       ))}
 
-      {!isGarden && rooms.map((room) => {
+      {!isGarden && outerRooms.map((room) => {
         const angleToCenter = Math.atan2(-room.position[2], -room.position[0]);
         return (
           <GrandArchway
@@ -2461,7 +2372,7 @@ export default function PalaceEnvironment() {
         );
       })}
 
-      {isGarden && rooms.map((room) => {
+      {isGarden && outerRooms.map((room) => {
         const angleToCenter = Math.atan2(-room.position[2], -room.position[0]);
         return (
           <HedgeArchway
@@ -2476,26 +2387,6 @@ export default function PalaceEnvironment() {
         );
       })}
 
-      {pedestals.map((pedestal, i) => (
-        <OrnatePedestal key={i} position={pedestal.position} config={config} />
-      ))}
-
-      <pointLight 
-        position={[0, 12, 0]} 
-        intensity={isGarden ? 3 : 2} 
-        distance={isGarden ? 100 : 50} 
-        color={config.colors.ambient}
-        decay={1.5}
-      />
-      
-      {isGarden && (
-        <>
-          <pointLight position={[40, 15, 40]} intensity={1.5} distance={80} color="#ffffee" decay={2} />
-          <pointLight position={[-40, 15, -40]} intensity={1.5} distance={80} color="#ffffee" decay={2} />
-          <pointLight position={[40, 15, -40]} intensity={1.2} distance={80} color="#ffffcc" decay={2} />
-          <pointLight position={[-40, 15, 40]} intensity={1.2} distance={80} color="#ffffcc" decay={2} />
-        </>
-      )}
     </group>
   );
 }

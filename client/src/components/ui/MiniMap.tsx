@@ -1,4 +1,4 @@
-import { useMemo, useCallback } from "react";
+import { useMemo } from "react";
 import { useMemoryPalace } from "@/lib/stores/useMemoryPalace";
 import { useNavState } from "@/components/palace/KeyboardNavigation";
 
@@ -11,12 +11,13 @@ export default function MiniMap({ playerPosition, playerRotation }: MiniMapProps
   const rooms = useMemoryPalace((state) => state.rooms);
   const nodes = useMemoryPalace((state) => state.nodes);
   const selectedNodeId = useMemoryPalace((state) => state.selectedNodeId);
-  const selectNode = useMemoryPalace((state) => state.selectNode);
-  const setTargetPosition = useNavState((s) => s.setTargetPosition);
+  const goTo = useNavState((s) => s.goTo);
   
   const mapSize = 140;
-  const worldScale = 2.5;
   const centerOffset = mapSize / 2;
+  // The farthest room fits inside the map whatever the layout.
+  const reach = Math.max(24, ...rooms.map((room) => Math.max(Math.abs(room.position[0]), Math.abs(room.position[2])) + 8));
+  const worldScale = mapSize / 2 / reach;
 
   const worldToMap = (worldX: number, worldZ: number): [number, number] => {
     const mapX = centerOffset + worldX * worldScale;
@@ -24,39 +25,25 @@ export default function MiniMap({ playerPosition, playerRotation }: MiniMapProps
     return [mapX, mapY];
   };
 
-  const mapToWorld = useCallback((mapX: number, mapY: number): [number, number] => {
-    const worldX = (mapX - centerOffset) / worldScale;
-    const worldZ = (mapY - centerOffset) / worldScale;
-    return [worldX, worldZ];
-  }, [centerOffset, worldScale]);
-
-  const handleMapClick = useCallback((e: React.MouseEvent<SVGSVGElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const mapX = e.clientX - rect.left;
-    const mapY = e.clientY - rect.top;
-    const [worldX, worldZ] = mapToWorld(mapX, mapY);
-    setTargetPosition([worldX, playerPosition[1], worldZ]);
-  }, [mapToWorld, setTargetPosition, playerPosition]);
-
   const roomPositions = useMemo(() => {
     return rooms.map((room) => ({
       ...room,
       mapPos: worldToMap(room.position[0], room.position[2]),
     }));
-  }, [rooms]);
+  }, [rooms, worldScale]);
 
   const nodePositions = useMemo(() => {
     return nodes.map((node) => ({
       ...node,
       mapPos: worldToMap(node.position[0], node.position[2]),
     }));
-  }, [nodes]);
+  }, [nodes, worldScale]);
 
   const [playerMapX, playerMapY] = worldToMap(playerPosition[0], playerPosition[2]);
 
   return (
     <div
-      className="fixed bottom-4 left-4 overflow-hidden"
+      className="fixed bottom-4 left-4 overflow-hidden hidden md:block"
       style={{
         width: mapSize,
         height: mapSize,
@@ -66,7 +53,6 @@ export default function MiniMap({ playerPosition, playerRotation }: MiniMapProps
         boxShadow: '4px 4px 0 #2d2d2d, 0 0 20px rgba(0,0,0,0.3)',
         pointerEvents: "auto",
         backdropFilter: 'blur(4px)',
-        cursor: 'crosshair',
       }}
       onMouseDown={(e) => e.stopPropagation()}
     >
@@ -74,13 +60,11 @@ export default function MiniMap({ playerPosition, playerRotation }: MiniMapProps
         width={mapSize} 
         height={mapSize} 
         className="absolute inset-0"
-        onClick={handleMapClick}
-        style={{ cursor: 'crosshair' }}
       >
         <circle
           cx={centerOffset}
           cy={centerOffset}
-          r={12}
+          r={5 * worldScale}
           fill="#2d2d2d"
           opacity={0.2}
         />
@@ -104,7 +88,7 @@ export default function MiniMap({ playerPosition, playerRotation }: MiniMapProps
             <circle
               cx={room.mapPos[0]}
               cy={room.mapPos[1]}
-              r={16}
+              r={7 * worldScale}
               fill="#f0e6d2"
               stroke="#2d2d2d"
               strokeWidth={2}
@@ -112,7 +96,7 @@ export default function MiniMap({ playerPosition, playerRotation }: MiniMapProps
           </g>
         ))}
 
-        {nodePositions.map((node) => (
+        {nodePositions.map((node, index) => (
           <g key={node.id}>
             <circle
               cx={node.mapPos[0]}
@@ -122,7 +106,7 @@ export default function MiniMap({ playerPosition, playerRotation }: MiniMapProps
               stroke={selectedNodeId === node.id ? "#2d2d2d" : "transparent"}
               strokeWidth={1}
               style={{ cursor: "pointer" }}
-              onClick={() => selectNode(node.id)}
+              onClick={() => goTo(index)}
             />
           </g>
         ))}
@@ -142,7 +126,7 @@ export default function MiniMap({ playerPosition, playerRotation }: MiniMapProps
         style={{ 
           fontSize: '10px', 
           color: '#888',
-          fontFamily: "'Patrick Hand', cursive"
+          fontFamily: "'Inter', sans-serif"
         }}
       >
         MAP

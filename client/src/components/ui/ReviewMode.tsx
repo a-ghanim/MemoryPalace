@@ -1,5 +1,14 @@
-import { useMemoryPalace, type ReviewQuality } from "@/lib/stores/useMemoryPalace";
+import { calculateNextReview, createInitialSRS, useMemoryPalace, type ReviewQuality } from "@/lib/stores/useMemoryPalace";
 import { motion, AnimatePresence } from "framer-motion";
+
+const CHOICES: { quality: ReviewQuality; label: string; color: string }[] = [
+  { quality: "again", label: "Again", color: "#b33" },
+  { quality: "hard", label: "Hard", color: "#95600a" },
+  { quality: "good", label: "Good", color: "#1c7a48" },
+  { quality: "easy", label: "Easy", color: "#1f6a8c" },
+];
+
+const dueIn = (days: number) => (days === 0 ? "still due" : `in ${days} ${days === 1 ? "day" : "days"}`);
 
 export default function ReviewMode() {
   const nodes = useMemoryPalace((state) => state.nodes);
@@ -17,13 +26,13 @@ export default function ReviewMode() {
     return (
       <div className="fixed inset-0 flex items-center justify-center" style={{ backgroundColor: '#f5f0e1' }}>
         <div className="paper-card p-8 text-center">
-          <h2 className="text-3xl paper-title mb-4">Review Complete!</h2>
-          <p className="paper-text mb-6" style={{ color: '#555' }}>You've reviewed all items due for today.</p>
+          <h2 className="text-3xl paper-title mb-4">Review complete</h2>
+          <p className="paper-text mb-6" style={{ color: '#555' }}>You've been through everything that was due.</p>
           <button
             onClick={() => setPhase("exploring")}
             className="paper-btn paper-btn-primary"
           >
-            Return to Palace
+            Back to the palace
           </button>
         </div>
       </div>
@@ -32,10 +41,6 @@ export default function ReviewMode() {
 
   const progress = ((currentReviewIndex + 1) / reviewQueue.length) * 100;
   const remaining = reviewQueue.length - currentReviewIndex;
-
-  const handleSubmit = (quality: ReviewQuality) => {
-    submitReview(quality);
-  };
 
   return (
     <div className="fixed inset-0 flex flex-col" style={{ backgroundColor: '#f5f0e1' }}>
@@ -53,7 +58,7 @@ export default function ReviewMode() {
           </span>
         </div>
         <div className="paper-text" style={{ color: '#888' }}>
-          {remaining} items remaining
+          {remaining} left
         </div>
       </div>
 
@@ -67,20 +72,20 @@ export default function ReviewMode() {
         />
       </div>
 
-      <div className="flex-1 flex items-center justify-center p-8">
-        <div className="max-w-2xl w-full">
+      <div className="flex-1 overflow-y-auto flex p-4 sm:p-8">
+        <div className="max-w-2xl w-full m-auto">
           <AnimatePresence mode="wait">
             <motion.div
               key={currentNode.id + (showAnswer ? "-answer" : "-question")}
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -20 }}
-              className="paper-card p-8"
+              className="paper-card p-5 sm:p-8"
             >
               <div className="mb-6">
                 <span
                   className="paper-tag mb-4 inline-block"
-                  style={{ borderColor: currentNode.color, color: currentNode.color }}
+                  style={{ borderColor: currentNode.color }}
                 >
                   {currentNode.category || "Memory"}
                 </span>
@@ -123,37 +128,19 @@ export default function ReviewMode() {
                   <div className="text-center">
                     <p className="paper-text mb-4" style={{ color: '#666' }}>How well did you remember this?</p>
                     <div className="flex justify-center gap-3 flex-wrap">
-                      <button
-                        onClick={() => handleSubmit("again")}
-                        className="paper-btn paper-btn-danger"
-                      >
-                        Again
-                        <span className="block text-xs opacity-70">&lt;1 min</span>
-                      </button>
-                      <button
-                        onClick={() => handleSubmit("hard")}
-                        className="paper-btn"
-                        style={{ borderColor: '#c80', color: '#c80', boxShadow: '3px 3px 0 #c80' }}
-                      >
-                        Hard
-                        <span className="block text-xs opacity-70">1 day</span>
-                      </button>
-                      <button
-                        onClick={() => handleSubmit("good")}
-                        className="paper-btn"
-                        style={{ borderColor: '#2a6', color: '#2a6', boxShadow: '3px 3px 0 #2a6' }}
-                      >
-                        Good
-                        <span className="block text-xs opacity-70">~1 week</span>
-                      </button>
-                      <button
-                        onClick={() => handleSubmit("easy")}
-                        className="paper-btn"
-                        style={{ borderColor: '#28a', color: '#28a', boxShadow: '3px 3px 0 #28a' }}
-                      >
-                        Easy
-                        <span className="block text-xs opacity-70">~2 weeks</span>
-                      </button>
+                      {CHOICES.map(({ quality, label, color }) => (
+                        <button
+                          key={quality}
+                          onClick={() => submitReview(quality)}
+                          className="paper-btn"
+                          style={{ borderColor: color, color, boxShadow: `3px 3px 0 ${color}` }}
+                        >
+                          {label}
+                          <span className="block text-xs">
+                            {dueIn(calculateNextReview(currentNode.srs ?? createInitialSRS(), quality).interval)}
+                          </span>
+                        </button>
+                      ))}
                     </div>
                   </div>
                 </div>

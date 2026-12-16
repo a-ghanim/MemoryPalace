@@ -1,128 +1,83 @@
-import type { Express } from "express";
-import type { Server } from "http";
-import { storage } from "./storage";
-import { insertMemoryPalaceSchema } from "@shared/schema";
-import { parseContentWithClaude } from "./claudeParsing";
-import { requireAuth } from "./auth";
+import type { Express, Request, Response } from "express";
+import { and, count, desc, eq } from "drizzle-orm";
+import { palaces, palaceSchema } from "@shared/schema";
+import { requireUser } from "./auth";
+import { db } from "./db";
+import { LimitReached, spend } from "./limits";
+import { writeMemoryTricks } from "./memoryTricks";
 
-export async function registerRoutes(
-  httpServer: Server,
-  app: Express
-): Promise<Server> {
+const MAX_CONTENT = 8_000;
+const MAX_PALACES = 30;
+
+export function registerRoutes(app: Express) {
+  // The client can split text into memories on its own, so every failure here still ends
+  // in a palace. `error` is shown to the visitor as the reason there are no memory tricks.
   app.post("/api/parse-content", async (req, res) => {
-    try {
-      const { content } = req.body;
-      if (!content || typeof content !== "string") {
-        return res.status(400).json({ error: "Content is required" });
-      }
-
-      const parsed = await parseContentWithClaude(content);
-      res.json(parsed);
-    } catch (error: any) {
-      console.error("Error parsing content:", error);
-      if (error.message === "ANTHROPIC_API_KEY not configured") {
-        return res.status(503).json({ error: "AI service not configured", fallback: true });
-      }
-      res.status(500).json({ error: "Failed to parse content", fallback: true });
+    const content = typeof req.body?.content === "string" ? req.body.content.trim() : "";
+    if (!content) return void res.status(400).json({ error: "Add some text first." });
+    if (content.length > MAX_CONTENT) {
+      return void res.status(413).json({
+        error: `AI memory tricks work on up to ${MAX_CONTENT.toLocaleString("en-US")} characters, so this palace uses your text as it is.`,
+      });
     }
-  });
-
-  app.get("/api/palaces", requireAuth, async (req, res) => {
+    spend(req, "parse");
     try {
-      const userId = req.user?.id;
-      const palaces = await storage.getAllPalaces(userId);
-      res.json(palaces);
+      res.json(await writeMemoryTricks(content));
     } catch (error) {
-      console.error("Error fetching palaces:", error);
-      res.status(500).json({ error: "Failed to fetch palaces" });
+      if (error instanceof LimitReached) throw error;
+      console.error("Memory tricks failed:", error);
+      res.status(502).json({ error: "The AI didn't answer, so this palace uses your text as it is." });
     }
   });
 
-  app.get("/api/palaces/:id", requireAuth, async (req, res) => {
-    try {
-      const id = parseInt(String(req.params.id));
-      if (isNaN(id)) {
-        return res.status(400).json({ error: "Invalid palace ID" });
-      }
-      const palace = await storage.getPalace(id);
-      if (!palace) {
-        return res.status(404).json({ error: "Palace not found" });
-      }
-      if (palace.userId !== req.user?.id) {
-        return res.status(403).json({ error: "Access denied" });
-      }
-      res.json(palace);
-    } catch (error) {
-      console.error("Error fetching palace:", error);
-      res.status(500).json({ error: "Failed to fetch palace" });
-    }
+  app.use("/api/palaces", requireUser);
+
+  const mine = (req: Request, res: Response) =>
+    and(eq(palaces.id, String(req.params.id)), eq(palaces.userId, res.locals.userId));
+
+  app.get("/api/palaces", (_req, res) => {
+    res.json(
+      db
+        .select({ id: palaces.id, name: palaces.name, template: palaces.template, updatedAt: palaces.updatedAt })
+        .from(palaces)
+        .where(eq(palaces.userId, res.locals.userId))
+        .orderBy(desc(palaces.updatedAt))
+        .all(),
+    );
   });
 
-  app.post("/api/palaces", requireAuth, async (req, res) => {
-    try {
-      const palaceData = { ...req.body, userId: req.user?.id };
-      const parsed = insertMemoryPalaceSchema.safeParse(palaceData);
-      if (!parsed.success) {
-        return res.status(400).json({ error: "Invalid palace data", details: parsed.error.errors });
-      }
-      const palace = await storage.createPalace(parsed.data);
-      res.status(201).json(palace);
-    } catch (error) {
-      console.error("Error creating palace:", error);
-      res.status(500).json({ error: "Failed to create palace" });
-    }
+  app.get("/api/palaces/:id", (req, res) => {
+    const palace = db.select().from(palaces).where(mine(req, res)).get();
+    if (!palace) return void res.status(404).json({ error: "Palace not found" });
+    res.json(palace);
   });
 
-  app.put("/api/palaces/:id", requireAuth, async (req, res) => {
-    try {
-      const id = parseInt(String(req.params.id));
-      if (isNaN(id)) {
-        return res.status(400).json({ error: "Invalid palace ID" });
-      }
-      
-      const existingPalace = await storage.getPalace(id);
-      if (!existingPalace) {
-        return res.status(404).json({ error: "Palace not found" });
-      }
-      if (existingPalace.userId !== req.user?.id) {
-        return res.status(403).json({ error: "Access denied" });
-      }
-      
-      const parsed = insertMemoryPalaceSchema.safeParse({ ...req.body, userId: req.user?.id });
-      if (!parsed.success) {
-        return res.status(400).json({ error: "Invalid palace data", details: parsed.error.errors });
-      }
-      
-      const palace = await storage.updatePalace(id, parsed.data);
-      res.json(palace);
-    } catch (error) {
-      console.error("Error updating palace:", error);
-      res.status(500).json({ error: "Failed to update palace" });
+  app.post("/api/palaces", (req, res) => {
+    const input = palaceSchema.safeParse(req.body);
+    if (!input.success) return void res.status(400).json({ error: "This palace can't be saved" });
+    const saved = db.select({ n: count() }).from(palaces).where(eq(palaces.userId, res.locals.userId)).get();
+    if ((saved?.n ?? 0) >= MAX_PALACES) {
+      return void res.status(400).json({ error: `You can keep ${MAX_PALACES} palaces. Delete one to save another.` });
     }
+    res.status(201).json(db.insert(palaces).values({ ...input.data, userId: res.locals.userId }).returning().get());
   });
 
-  app.delete("/api/palaces/:id", requireAuth, async (req, res) => {
-    try {
-      const id = parseInt(String(req.params.id));
-      if (isNaN(id)) {
-        return res.status(400).json({ error: "Invalid palace ID" });
-      }
-      
-      const existingPalace = await storage.getPalace(id);
-      if (!existingPalace) {
-        return res.status(404).json({ error: "Palace not found" });
-      }
-      if (existingPalace.userId !== req.user?.id) {
-        return res.status(403).json({ error: "Access denied" });
-      }
-      
-      await storage.deletePalace(id);
-      res.json({ success: true });
-    } catch (error) {
-      console.error("Error deleting palace:", error);
-      res.status(500).json({ error: "Failed to delete palace" });
-    }
+  app.put("/api/palaces/:id", (req, res) => {
+    const input = palaceSchema.safeParse(req.body);
+    if (!input.success) return void res.status(400).json({ error: "This palace can't be saved" });
+    const palace = db
+      .update(palaces)
+      .set({ ...input.data, updatedAt: new Date() })
+      .where(mine(req, res))
+      .returning()
+      .get();
+    if (!palace) return void res.status(404).json({ error: "Palace not found" });
+    res.json(palace);
   });
 
-  return httpServer;
+  app.delete("/api/palaces/:id", (req, res) => {
+    const gone = db.delete(palaces).where(mine(req, res)).returning({ id: palaces.id }).get();
+    if (!gone) return void res.status(404).json({ error: "Palace not found" });
+    res.json({ success: true });
+  });
 }

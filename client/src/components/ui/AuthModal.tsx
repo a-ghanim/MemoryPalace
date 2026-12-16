@@ -34,14 +34,15 @@ export default function AuthModal({ onClose }: AuthModalProps) {
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-      <div className="paper-card p-8 w-full max-w-md">
+      <div className="paper-card p-8 w-full max-w-md mx-4" role="dialog" aria-label={mode === "login" ? "Sign in" : "Create account"}>
         <div className="flex justify-between items-center mb-6">
           <h2 className="paper-title text-2xl">
-            {mode === "login" ? "Welcome Back" : "Create Account"}
+            {mode === "login" ? "Welcome back" : "Create an account"}
           </h2>
           <button
             onClick={onClose}
-            className="text-2xl text-gray-500 hover:text-gray-700"
+            className="text-2xl text-gray-600 hover:text-gray-800"
+            aria-label="Close"
           >
             &times;
           </button>
@@ -49,28 +50,30 @@ export default function AuthModal({ onClose }: AuthModalProps) {
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="paper-label">Username</label>
+            <label htmlFor="username" className="paper-label">Username</label>
             <input
+              id="username"
+              autoComplete="username"
               type="text"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               className="paper-input"
-              placeholder="Enter your username"
               required
               minLength={3}
             />
           </div>
 
           <div>
-            <label className="paper-label">Password</label>
+            <label htmlFor="password" className="paper-label">Password</label>
             <input
+              id="password"
+              autoComplete={mode === "login" ? "current-password" : "new-password"}
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className="paper-input"
-              placeholder="Enter your password"
               required
-              minLength={6}
+              minLength={8}
             />
           </div>
 
@@ -85,9 +88,15 @@ export default function AuthModal({ onClose }: AuthModalProps) {
             disabled={loading}
             className="paper-btn paper-btn-primary w-full"
           >
-            {loading ? "Please wait..." : mode === "login" ? "Sign In" : "Create Account"}
+            {loading ? "Please wait..." : mode === "login" ? "Sign in" : "Create account"}
           </button>
         </form>
+
+        {mode === "register" && (
+          <p className="paper-text text-sm mt-4" style={{ color: "#555" }}>
+            Palaces you've already saved in this browser come with you. There's no email, so a lost password can't be reset.
+          </p>
+        )}
 
         <div className="mt-6 text-center">
           <p className="paper-text text-sm text-gray-600">
