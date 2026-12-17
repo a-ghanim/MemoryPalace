@@ -11,7 +11,6 @@
   "preview_urls": false,
   "durable_objects": { "bindings": [{ "name": "SERVER", "class_name": "Server" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Server"] }],
-  "ai": { "binding": "AI" },
   // Requests per visitor per minute, checked before the app is reached.
   "ratelimits": [{ "name": "FLOOD", "namespace_id": "1102", "simple": { "limit": 300, "period": 60 } }],
   "rules": [{ "type": "Text", "globs": ["**/*.sql"], "fallthrough": true }],

@@ -9,10 +9,10 @@
     "build": "vite build",
     "check": "tsc && tsc -p server",
     "db:generate": "drizzle-kit generate",
-    "deploy": "npm run build && wrangler deploy && wrangler pages deploy --cwd pages --branch main",
-    "harness:ai": "wrangler dev --config harness/wrangler.jsonc --port 8790"
+    "deploy": "npm run build && wrangler deploy && wrangler pages deploy --cwd pages --branch main"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.22.0",
     "@fontsource/inter": "^5.2.5",
     "@fontsource/poppins": "^5.3.1",
     "@react-three/drei": "^9.122.0",

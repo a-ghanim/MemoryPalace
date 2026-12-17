@@ -13,7 +13,7 @@ const fromList = rest[0] === "--list";
 const jobs: { id: string; text: string }[] = fromList
   ? JSON.parse(readFileSync(rest[1], "utf8"))
   : rest.map((text) => ({ id: text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").slice(0, 40), text }));
-const together = fromList ? Number(rest[2] ?? 4) : 4;
+const together = fromList ? Number(rest[2] ?? 3) : 3;
 
 async function make({ id, text }: { id: string; text: string }) {
   const file = join(folder, `${id}.json`);

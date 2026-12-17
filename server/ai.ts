@@ -1,26 +1,22 @@
-/**
- * Text generation on open models.
- *
- * Default: Cloudflare Workers AI, through the Worker's AI binding, so there is no key.
- * Alternative: any OpenAI-compatible endpoint (Ollama, Groq, Gemini, OpenRouter...) by
- * setting AI_BASE_URL, AI_API_KEY and AI_MODEL.
- */
+import Anthropic from "@anthropic-ai/sdk";
 
-export const QUICK_MODEL = "@cf/google/gemma-4-26b-a4b-it";
+/** Text generation on Claude, through the Claude API. The key is the AI_API_KEY secret. */
 
-/** Larger and better at getting a whole system right. Used once per new world, for its plan. */
-export const CAREFUL_MODEL = "@cf/openai/gpt-oss-120b";
+export const MODEL = "claude-opus-5-5";
 
-const TIMEOUT_MS = 120_000;
+/** US dollars per million tokens, input and output (thinking counts as output). */
+export const PRICE = { input: 4, output: 20 } as const;
 
-let workersAI: Ai | undefined;
+/** How hard Claude thinks: "careful" for getting a system right, "steady" for laying it out, "quick" for the rest. */
+export type Care = "careful" | "steady" | "quick";
+const EFFORT = { careful: "high", steady: "medium", quick: "low" } as const;
 
-export function useWorkersAI(binding: Ai) {
-  workersAI = binding;
-}
+const TIMEOUT_MS = 300_000;
+
+let client: Anthropic | undefined;
 
 export function aiConfigured(): boolean {
-  return Boolean(process.env.AI_BASE_URL || workersAI);
+  return Boolean(process.env.AI_API_KEY);
 }
 
 export interface Usage {
@@ -31,97 +27,54 @@ export interface Usage {
 interface GenerateOptions {
   system: string;
   prompt: string;
+  care?: Care;
+  /** Room for the answer, on top of the thinking before it. */
   maxTokens?: number;
-  /** A Workers AI model to use in place of the usual one. */
-  model?: string;
-  /** How long a reasoning model may think. */
-  effort?: "low" | "medium" | "high";
   /** Filled in with the tokens spent, for anyone keeping count. */
   used?: Usage;
 }
 
-/** What each model needs to be asked. */
-export function optionsFor(model: string, { system, prompt, maxTokens = 6_000, effort = "low" }: GenerateOptions) {
-  const request = {
-    messages: [
-      { role: "system", content: system },
-      { role: "user", content: prompt },
-    ],
-    max_tokens: maxTokens,
-    temperature: 0.5,
-    stream: true,
-    stream_options: { include_usage: true },
-  };
-  return model.includes("gpt-oss")
-    ? { ...request, reasoning_effort: effort }
-    : { ...request, chat_template_kwargs: { enable_thinking: false } };
-}
+export async function generateText({ system, prompt, care = "quick", maxTokens = 8_000, used }: GenerateOptions): Promise<string> {
+  if (!aiConfigured()) throw new Error("AI service not configured");
+  client ??= new Anthropic({ apiKey: process.env.AI_API_KEY });
 
-async function openStream({ model = QUICK_MODEL, ...options }: GenerateOptions) {
-  const request = optionsFor(model, options);
+  const stream = client.beta.messages.stream(
+    {
+      model: MODEL,
+      // Thinking is always on for this model and counts towards this limit.
+      max_tokens: maxTokens + 24_000,
+      output_config: { effort: EFFORT[care] },
+      // On a safety decline, the API re-runs the request on a fallback model.
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      system,
+      messages: [{ role: "user", content: prompt }],
+    },
+    { signal: AbortSignal.timeout(TIMEOUT_MS) },
+  );
 
-  const baseUrl = process.env.AI_BASE_URL;
-  if (baseUrl) {
-    const response = await fetch(`${baseUrl.replace(/\/$/, "")}/chat/completions`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...(process.env.AI_API_KEY ? { Authorization: `Bearer ${process.env.AI_API_KEY}` } : {}),
-      },
-      body: JSON.stringify({ ...request, model: process.env.AI_MODEL }),
-    });
-    if (!response.ok || !response.body) {
-      throw new Error(`AI provider answered ${response.status}`);
-    }
-    return response.body;
-  }
-
-  if (!workersAI) throw new Error("AI service not configured");
-  return (await workersAI.run(model as any, request as any)) as unknown as ReadableStream<Uint8Array>;
-}
-
-export async function generateText(options: GenerateOptions): Promise<string> {
-  return readReply(await openStream(options), options.used);
-}
-
-/** Reads a streamed answer to its end, or until time is up. */
-export async function readReply(stream: ReadableStream<any>, used?: Usage): Promise<string> {
-  const reader = stream.pipeThrough(new TextDecoderStream()).getReader();
-  const timer = setTimeout(() => reader.cancel(new Error("timeout")).catch(() => {}), TIMEOUT_MS);
-
-  let buffer = "";
-  let text = "";
-  let spent: Usage = { tokensIn: 0, tokensOut: 0 };
+  let message;
   try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buffer += value;
-      const lines = buffer.split("\n");
-      buffer = lines.pop() ?? "";
-      for (const line of lines) {
-        if (!line.startsWith("data:")) continue;
-        const data = line.slice(5).trim();
-        if (!data || data === "[DONE]") continue;
-        const event = JSON.parse(data);
-        const delta = event.choices?.[0]?.delta?.content ?? event.response;
-        if (typeof delta === "string") text += delta;
-        if (event.usage && used) {
-          spent = { tokensIn: event.usage.prompt_tokens ?? 0, tokensOut: event.usage.completion_tokens ?? 0 };
-        }
-      }
-    }
-  } finally {
-    clearTimeout(timer);
-    if (used) {
-      used.tokensIn += spent.tokensIn;
-      used.tokensOut += spent.tokensOut;
-    }
+    message = await stream.finalMessage();
+  } catch (error) {
+    // The provider's own message can mention billing or keys, so it goes to the log only.
+    console.error("Claude request failed:", error);
+    if (error instanceof Anthropic.RateLimitError) throw new Error("The AI is busy. Try again in a minute.");
+    if (error instanceof Anthropic.APIError) throw new Error("The AI is unavailable right now. Try again later.");
+    throw error;
+  }
+  if (used) {
+    used.tokensIn += message.usage.input_tokens;
+    used.tokensOut += message.usage.output_tokens;
   }
 
+  if (message.stop_reason === "refusal") throw new Error("The AI declined to write this");
+  const text = message.content.map((block) => (block.type === "text" ? block.text : "")).join("");
   if (!text.trim()) throw new Error("The AI returned an empty response");
   return text;
 }
+
+export const dollarsFor = ({ tokensIn, tokensOut }: Usage) => (tokensIn * PRICE.input + tokensOut * PRICE.output) / 1e6;
 
 /** The first whole {...} or [...] in some text, whatever comes before or after it. */
 function firstValue(text: string): string | undefined {
@@ -158,10 +111,10 @@ export function parseJsonReply<T = any>(text: string): T {
 
 /** Generates JSON, asking a second time if the first reply doesn't parse. */
 export async function generateJson<T = any>(options: GenerateOptions): Promise<T> {
-  const first = await generateText(options);
   try {
-    return parseJsonReply<T>(first);
-  } catch {
+    return parseJsonReply<T>(await generateText(options));
+  } catch (error) {
+    if (!/valid JSON|empty response/.test((error as Error).message)) throw error;
     return parseJsonReply<T>(await generateText(options));
   }
 }

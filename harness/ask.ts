@@ -1,47 +1,31 @@
+import { existsSync, readFileSync } from "node:fs";
 import type { Ask } from "../shared/writer";
-import { CAREFUL_MODEL, QUICK_MODEL, optionsFor, parseJsonReply, readReply } from "../server/ai";
+import { MODEL, dollarsFor, generateJson, type Usage } from "../server/ai";
 
-/** US dollars per million tokens, from Cloudflare's price list. */
-const PRICES: Record<string, [number, number]> = {
-  "@cf/openai/gpt-oss-120b": [0.35, 0.75],
-  "@cf/openai/gpt-oss-20b": [0.2, 0.3],
-  "@cf/google/gemma-4-26b-a4b-it": [0.1, 0.3],
-};
-const DOOR = process.env.HARNESS_AI ?? "http://localhost:8790";
+// The key comes from .dev.vars, the same file the app reads when it runs locally.
+if (!process.env.AI_API_KEY && existsSync(".dev.vars")) {
+  for (const line of readFileSync(".dev.vars", "utf8").split("\n")) {
+    const match = line.match(/^\s*AI_API_KEY\s*=\s*"?([^"\s]+)"?\s*$/);
+    if (match) process.env.AI_API_KEY = match[1];
+  }
+}
+if (!process.env.AI_API_KEY) throw new Error("Put AI_API_KEY=<your Claude API key> in .dev.vars first.");
 
 export interface Meter {
   dollars: number;
-  steps: { step: string; seconds: number; tokensIn: number; tokensOut: number }[];
+  steps: { step: string; model: string; seconds: number; tokensIn: number; tokensOut: number }[];
 }
 
-interface Override {
-  careful?: string;
-  quick?: string;
-  /** Reasoning effort by step, or under "all". */
-  effort?: Record<string, string>;
-}
-
-/** Asks the open models through the local door, keeping count of time and money. */
-export function meteredAsk(meter: Meter, override: Override = {}): Ask {
+/** Asks Claude through the same code the app uses, keeping count of time and money. */
+export function meteredAsk(meter: Meter): Ask {
   return async ({ step, system, prompt, maxTokens, care }) => {
-    const model = care !== "quick" ? override.careful ?? CAREFUL_MODEL : override.quick ?? QUICK_MODEL;
-    for (let attempt = 1; ; attempt++) {
-      const began = Date.now();
-      const used = { tokensIn: 0, tokensOut: 0 };
-      try {
-        const body: Record<string, unknown> = { model, ...optionsFor(model, { system, prompt, maxTokens, effort: care === "careful" ? "medium" : "low" }) };
-        const effort = override.effort?.[step] ?? override.effort?.all;
-        if (effort && model.includes("gpt-oss")) body.reasoning_effort = effort;
-        const response = await fetch(DOOR, { method: "POST", body: JSON.stringify(body) });
-        if (!response.ok || !response.body) throw new Error(`AI ${response.status}: ${(await response.text()).slice(0, 300)}`);
-        return parseJsonReply(await readReply(response.body, used));
-      } catch (error) {
-        if (attempt >= 2) throw error;
-      } finally {
-        const [input, output] = PRICES[model] ?? [0, 0];
-        meter.steps.push({ step, seconds: Math.round((Date.now() - began) / 100) / 10, ...used });
-        meter.dollars += (used.tokensIn * input + used.tokensOut * output) / 1e6;
-      }
+    const began = Date.now();
+    const used: Usage = { tokensIn: 0, tokensOut: 0 };
+    try {
+      return await generateJson({ system, prompt, maxTokens, care, used });
+    } finally {
+      meter.steps.push({ step, model: MODEL, seconds: Math.round((Date.now() - began) / 100) / 10, ...used });
+      meter.dollars += dollarsFor(used);
     }
   };
 }

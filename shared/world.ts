@@ -93,6 +93,8 @@ export const zoneSchema = z.object({
   rows: cell(1, 6),
   cols: cell(1, 6),
   outdoors: z.boolean().catch(false),
+  /** How high the place really is: 0 at ground level, below ground negative, upstairs or in the sky positive. */
+  height: within(-3, 3, 0),
   surface: oneOf(SURFACES, "plaster"),
   color: hex("#d8cbb8"),
 });
@@ -116,6 +118,8 @@ export const tripsSchema = z.object({
   idea: words(300).catch(""),
   traveller: oneOf(TRAVELLERS, "sparks"),
   pulse: z.boolean().catch(false),
+  /** The part the whole system exists for: the person, room, organ or place it serves. */
+  serves: z.string().transform((value) => value.toLowerCase().replace(/[^a-z0-9]+/g, "_")).catch(""),
   loops: listOf(loopSchema, 5),
 });
 export type Trips = z.output<typeof tripsSchema>;
@@ -192,6 +196,9 @@ export function tripProblems(trips: Trips): string[] {
   const parts = partsOf(trips);
   if (parts.length < 5) problems.push("There are fewer than 5 parts. Follow the trips all the way, through every part.");
   if (parts.length > 16) problems.push(`There are ${parts.length} parts. Keep the 14 that matter most.`);
+  const ids = new Set(parts.map((part) => part.id));
+  if (!trips.serves) problems.push(`"serves" is empty. Name the part the whole system exists for, and make sure a trip reaches it.`);
+  else if (!ids.has(trips.serves)) problems.push(`"serves" is "${trips.serves}", but no trip reaches a part with that id. Follow the main trip all the way to it.`);
   for (const loop of trips.loops) {
     if (loop.steps.length < 3) problems.push(`Trip "${loop.name}" has fewer than 3 steps. Write it in full, or drop it.`);
   }
@@ -221,6 +228,14 @@ export function placeProblems(places: Places, parts: { id: string }[]): string[]
     if (!held) problems.push(`Zone "${zone.id}" holds no part. Leave it out.`);
     if (held > 7) problems.push(`Zone "${zone.id}" holds ${held} parts. Split it into real smaller places.`);
   }
+  // What is higher in life is higher in the model.
+  for (const a of places.zones) {
+    for (const b of places.zones) {
+      if (a.row + a.rows <= b.row && a.height < b.height) {
+        problems.push(`Zone "${a.id}" is drawn above "${b.id}" but is lower in life (height ${a.height} against ${b.height}). Swap their rows or correct the heights.`);
+      }
+    }
+  }
   places.zones.forEach((a, i) =>
     places.zones.slice(i + 1).forEach((b) => {
       const apart = a.col + a.cols <= b.col || b.col + b.cols <= a.col || a.row + a.rows <= b.row || b.row + b.rows <= a.row;
@@ -243,8 +258,22 @@ export function settle(places: Places, parts: { id: string }[]): Places {
     last = zoneIds.has(spot.zone) ? spot.zone : last;
     return { ...spot, zone: last };
   });
+  // Rows follow real height, highest at the top, whatever order they were given in.
+  const rows = [...new Set(places.zones.map((zone) => zone.row))].sort((a, b) => a - b);
+  const heightOf = (row: number) => {
+    const here = places.zones.filter((zone) => zone.row === row);
+    return here.reduce((sum, zone) => sum + zone.height, 0) / here.length;
+  };
+  const order = [...rows].sort((a, b) => heightOf(b) - heightOf(a) || a - b);
+  const span = new Map(rows.map((row) => [row, Math.max(...places.zones.filter((zone) => zone.row === row).map((zone) => zone.rows))]));
+  const newRow = new Map<number, number>();
+  if (places.zones.every((zone) => zone.rows === 1)) {
+    let next = 0;
+    for (const row of order) { newRow.set(row, next); next += span.get(row)!; }
+  }
+  const restacked = places.zones.map((zone) => ({ ...zone, row: newRow.get(zone.row) ?? zone.row }));
   const kept: Places["zones"] = [];
-  for (const zone of places.zones.filter((each) => spots.some((spot) => spot.zone === each.id))) {
+  for (const zone of restacked.filter((each) => spots.some((spot) => spot.zone === each.id))) {
     const clash = (z: typeof zone) =>
       kept.some((b) => !(z.col + z.cols <= b.col || b.col + b.cols <= z.col || z.row + z.rows <= b.row || b.row + b.rows <= z.row));
     const moved = { ...zone };

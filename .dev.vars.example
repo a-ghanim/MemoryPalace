@@ -1,10 +1,7 @@
-# Copy to .dev.vars. Only the first line is required.
+# Copy to .dev.vars.
 
 # Signs session cookies. `openssl rand -hex 32` makes a good one.
 SESSION_SECRET=replace-with-a-long-random-string
 
-# AI: leave unset to use Cloudflare Workers AI, which needs no key.
-# Or point at any OpenAI-compatible endpoint, for example a local Ollama:
-# AI_BASE_URL=http://localhost:11434/v1
-# AI_API_KEY=
-# AI_MODEL=gemma4
+# A Claude API key, from https://platform.claude.com. Without it, everything but the AI works.
+AI_API_KEY=

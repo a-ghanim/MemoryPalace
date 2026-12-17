@@ -13,8 +13,7 @@ happen, never the one topic.
 
 From the repository root:
 
-1. Start the local door to the open models, and leave it running: `npm run harness:ai`.
-   It uses your own Cloudflare account's Workers AI allowance.
+1. Put your Claude API key in `.dev.vars` as `AI_API_KEY=`. The app reads the same file.
 2. Make the world: `npx tsx harness/make.ts harness/out "how a lighthouse works"`.
    It saves the world and a receipt with the time, the cost and each step.
 3. Start the app with `npm run dev`, then open
@@ -38,7 +37,7 @@ The connections are worked out from the trips, so no pipe can lead nowhere and e
 ## Use another model
 
 `writeWorld(topic, ask)` takes any function that answers a question with JSON. `harness/ask.ts` is
-the one for Workers AI.
+the one for Claude, through the same code the app uses (`server/ai.ts`).
 
 ## Check the result
 
