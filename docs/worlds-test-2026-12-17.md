@@ -2,7 +2,7 @@
 
 Harness frozen at commit 922972b. Writer: Claude Opus 5.5 through the Claude API. Twenty topics written
 by an agent that did not build the harness, unseen until the run. Judged by four agents that did not
-build it either, against `JUDGE.md`, which was written before the topics were opened.
+build it either, against `worlds-test-rules.md`, which was written before the topics were opened.
 
 **Result: 9 of 20 pass. The bar was 16. The test failed.**
 
@@ -26,4 +26,4 @@ The facts held up. The pictures did not. The fails, by kind:
   a pipe hidden in a floor (music), links that cannot be traced (digestion).
 - Overlapping names (1): rocket.
 
-Per-topic verdicts with sources: `out/bench/verdict-a.json` to `verdict-d.json` (not committed).
+Per-topic verdicts with sources were kept outside the repository, in `harness/out/bench/` on the machine that ran the test. The code is in git history up to commit ddc10f9.
