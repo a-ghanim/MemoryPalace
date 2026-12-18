@@ -2,7 +2,7 @@ import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { Layout, PlacedLink } from "@shared/layout";
-import type { Link, World } from "@shared/world";
+import { mainTrip, TRIP_COLORS, type Link, type World } from "@shared/world";
 import { bodyOf } from "../Flow";
 import { within } from "../route";
 import { seeded } from "../Walls";
@@ -91,6 +91,9 @@ function tubeThrough(points: THREE.Vector3[], radius: number, sides: number, fla
 }
 
 function Pipe({ placed, traced, faded }: { placed: PlacedLink; traced: ReturnType<typeof trace>; faded: boolean }) {
+  // The pipe wears its trip's colour; the arrow and what moves inside show the state.
+  const color = colorOf(TRIP_COLORS[placed.link.loop % TRIP_COLORS.length]);
+  const state = colorOf(placed.link.color);
   const kind = KINDS[placed.link.kind];
   const { tube, arrow, collars } = useMemo(() => {
     const run = traced.points.slice(traced.start, traced.end + 1);
@@ -101,18 +104,17 @@ function Pipe({ placed, traced, faded }: { placed: PlacedLink; traced: ReturnTyp
     return { tube: made, arrow: { tip, turn: new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), ahead) }, collars: placed.holes };
   }, [kind, placed, traced]);
   useEffect(() => () => tube.dispose(), [tube]);
-  const color = colorOf(placed.link.color);
   const ring = Math.max(kind.radius, 0.1);
   return (
     <>
       <mesh geometry={tube} castShadow={kind.clear > 0.7} renderOrder={2}>
-        <meshStandardMaterial color={color} transparent={kind.clear < 1 || faded} opacity={faded ? 0.1 : kind.clear} depthWrite={kind.clear === 1} roughness={0.25} emissive={color} emissiveIntensity={0.25} side={THREE.DoubleSide} />
+        <meshStandardMaterial color={color} transparent={kind.clear < 1 || faded} opacity={faded ? 0.08 : Math.max(kind.clear, 0.55)} depthWrite={kind.clear === 1 && !faded} roughness={0.25} emissive={color} emissiveIntensity={0.25} side={THREE.DoubleSide} />
       </mesh>
       <mesh position={arrow.tip} quaternion={arrow.turn}>
         <coneGeometry args={[ring * 1.5 + 0.08, ring * 1.6 + 0.2, 20]} />
-        <meshStandardMaterial color={color} emissive={color} emissiveIntensity={0.3} roughness={0.4} transparent={faded} opacity={faded ? 0.2 : 1} />
+        <meshStandardMaterial color={state} emissive={state} emissiveIntensity={0.3} roughness={0.4} transparent={faded} opacity={faded ? 0.12 : 1} />
       </mesh>
-      {collars.map((hole, i) => (
+      {!faded && collars.map((hole, i) => (
         <mesh key={i} position={[hole.x, hole.y, placed.depth]} rotation={hole.sideways ? [0, 0, Math.PI / 2] : [0, 0, 0]}>
           <cylinderGeometry args={[ring * 1.35 + 0.05, ring * 1.35 + 0.05, 0.74, 20]} />
           <meshStandardMaterial color="#e9dcc3" roughness={0.5} />
@@ -125,7 +127,7 @@ function Pipe({ placed, traced, faded }: { placed: PlacedLink; traced: ReturnTyp
 const SPACING = 0.62;
 
 /** Everything on the move, so you can see which way each thing goes and what state it is in. */
-function Traffic({ world, runs, focus }: { world: World; runs: { placed: PlacedLink; traced: ReturnType<typeof trace> }[]; focus?: string }) {
+function Traffic({ world, runs, lit }: { world: World; runs: { placed: PlacedLink; traced: ReturnType<typeof trace> }[]; lit: (link: Link) => boolean }) {
   const mesh = useRef<THREE.InstancedMesh>(null);
   const body = useMemo(() => bodyOf(world.traveller), [world.traveller]);
   const pieces = useMemo(() => {
@@ -153,7 +155,7 @@ function Traffic({ world, runs, focus }: { world: World; runs: { placed: PlacedL
     const surge = world.pulse ? Math.sin(time * 5.2) * 0.14 : 0;
     pieces.forEach((piece, i) => {
       const { placed, traced } = runs[piece.run];
-      const live = !focus || placed.link.from === focus || placed.link.to === focus;
+      const live = lit(placed.link);
       const t = (piece.start + (time * 1.15 + surge) / traced.length) % 1;
       const n = t * (traced.points.length - 1);
       const [a, b] = [traced.points[Math.floor(n)], traced.points[Math.min(traced.points.length - 1, Math.floor(n) + 1)]];
@@ -164,7 +166,7 @@ function Traffic({ world, runs, focus }: { world: World; runs: { placed: PlacedL
       object.position.z += piece.front;
       const ends = Math.min(1, Math.min(t, 1 - t) * traced.length * 2);
       const upright = world.traveller === "people";
-      object.scale.setScalar(body.size > 1 ? 0.8 * ends * (live ? 1 : 0.5) : (world.traveller === "sparks" ? 0.42 : 0.78) * piece.size * ends * (live ? 1 : 0.5));
+      object.scale.setScalar(body.size > 1 ? 0.8 * ends * (live ? 1 : 0) : (world.traveller === "sparks" ? 0.42 : 0.78) * piece.size * ends * (live ? 1 : 0));
       if (upright) object.rotation.set(0, 0, 0);
       else if (world.traveller === "streaks" || world.traveller === "drops" || world.traveller === "leaves") object.lookAt(ahead.add(object.position));
       else object.rotation.set(0.5 + piece.spin * 0.1, time * 0.5 + piece.spin, piece.spin);
@@ -184,14 +186,23 @@ function glowABit(shader: { fragmentShader: string }) {
   shader.fragmentShader = shader.fragmentShader.replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += diffuseColor.rgb * 0.45;");
 }
 
-export default function Pipes({ world, layout, focus }: { world: World; layout: Layout; focus?: string }) {
+/**
+ * Every connection. One trip is lit at a time, the main one unless another is chosen, or all the
+ * connections of the part being looked at; the rest stay faint, so a trip can always be followed.
+ */
+export default function Pipes({ world, layout, focus, trip }: { world: World; layout: Layout; focus?: string; trip?: number }) {
   const runs = useMemo(() => layout.links.map((placed) => ({ placed, traced: trace(placed, layout) })), [layout]);
+  const shown = trip ?? mainTrip(world);
+  const lit = useMemo(
+    () => (link: Link) => (focus ? link.from === focus || link.to === focus : link.loop === shown),
+    [focus, shown],
+  );
   return (
     <>
       {runs.map(({ placed, traced }) => (
-        <Pipe key={placed.index} placed={placed} traced={traced} faded={Boolean(focus) && placed.link.from !== focus && placed.link.to !== focus} />
+        <Pipe key={placed.index} placed={placed} traced={traced} faded={!lit(placed.link)} />
       ))}
-      <Traffic world={world} runs={runs} focus={focus} />
+      <Traffic world={world} runs={runs} lit={lit} />
     </>
   );
 }

@@ -34,7 +34,7 @@ export function registerRoutes(app: Express) {
   });
 
   // Worlds saved in an older form are written again rather than shown broken.
-  const WORLD_FORMAT = 5;
+  const WORLD_FORMAT = 6;
 
   app.post("/api/worlds", async (req, res) => {
     const topic = typeof req.body?.topic === "string" ? req.body.topic.trim() : "";

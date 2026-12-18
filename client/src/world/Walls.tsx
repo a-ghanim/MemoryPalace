@@ -7,6 +7,8 @@ import { wallPoint, within, type Route } from "./route";
 import { SURFACE_LOOKS } from "./surfaces";
 
 const AROUND = 88;
+/** Ground that rolls into hills. Paved, built and worked ground stays flat. */
+const WILD = new Set(["earth", "rock", "sand", "ice", "lava", "leaf", "water"]);
 
 export function seeded(seed: number) {
   let state = (seed * 7919 + 17) % 2147483647;
@@ -59,7 +61,7 @@ function buildWalls(world: Journey, route: Route) {
         noise.noise3d(point.x * size * 2.7, point.y * size * 2.7, point.z * size * 2.7) * 0.3;
       // Walls swell inwards and out; floors stay walkable, and the sky stays smooth.
       const push = sky ? 0 : bumps * rough * Math.min(1.5, 0.45 + slice.radius * 0.1) * (onFloor ? 0.28 : 1);
-      if (outdoors && onFloor) {
+      if (outdoors && onFloor && WILD.has(world.stations[slice.station].surface)) {
         // Level by the path, hills further out.
         const away = THREE.MathUtils.smoothstep(Math.abs(Math.cos(angle)) * slice.radius, 9, 34);
         point.y += away * (2.6 + noise.noise3d(point.x * 0.06, 3, point.z * 0.06) * 4.5) + push;

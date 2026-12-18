@@ -1,4 +1,4 @@
-import { SPACES, TRAVELLERS, type Gate, type Surface, type Thing, type World } from "@shared/world";
+import { SPACES, TRAVELLERS, type Gate, type Inside, type Surface, type World } from "@shared/world";
 import type { Layout } from "@shared/layout";
 
 /** One space to stand in. */
@@ -14,7 +14,7 @@ export interface Station {
   light: string;
   flow: string;
   gate: Gate;
-  things: { kind: Thing; color: string; amount: "few" | "some" | "many" }[];
+  things: Inside["things"];
 }
 export interface Journey {
   title: string;

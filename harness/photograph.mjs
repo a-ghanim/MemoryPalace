@@ -26,6 +26,7 @@ for (const file of process.argv.slice(2).filter((name) => !name.endsWith(".recei
   };
   const room = world.parts.find((part) => part.inside);
   await shoot("whole", {}, 5_000);
+  for (let trip = 0; trip < world.loops.length; trip++) await shoot(`trip${trip + 1}`, { trip }, 2_500);
   await shoot("close", { focus: (room ?? world.parts[0]).id }, 3_000);
   if (room) await shoot("inside", { inside: room.id }, 9_000);
   console.log(`${world.title}: ${faults.size ? [...faults].join(" | ") : "ok"}`);

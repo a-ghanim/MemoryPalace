@@ -216,4 +216,9 @@ canvas {
 .part-tag b { display: grid; place-items: center; min-width: 1.6em; height: 1.6em; border-radius: 99px; background: #1d2126; color: #fffdf8; font-size: 0.85em; }
 .part-tag span { width: max-content; max-width: 8.4em; text-wrap: balance; }
 .part-tag.is-dim { opacity: 0.45; }
+.part-tag.is-placed { position: absolute; left: 0; top: 0; pointer-events: auto; will-change: transform; }
+.name-lines { position: absolute; inset: 0; overflow: visible; }
+.name-lines line { stroke: #1d2126; stroke-width: 1.5; }
+.name-lines circle { fill: #1d2126; stroke: #fffdf8; stroke-width: 1.5; }
+.name-lines .is-dim { opacity: 0.45; }
 .part-tag:focus-visible { outline: 3px solid #1d2126; outline-offset: 2px; }

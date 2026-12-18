@@ -14,7 +14,7 @@ const RADIUS: Record<Station["space"], Record<Station["size"], number>> = {
 /** How square the space is, and where its floor lies (as a share of its radius, 1 = no floor). */
 const SECTION: Record<Station["space"], { square: number; floor: number }> = {
   tube: { square: 2, floor: 1 },
-  chamber: { square: 2, floor: 0.82 },
+  chamber: { square: 2, floor: 0.6 },
   cave: { square: 2, floor: 0.5 },
   corridor: { square: 3.4, floor: 0.62 },
   hall: { square: 7, floor: 0.55 },

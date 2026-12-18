@@ -1,4 +1,4 @@
-import { CameraControls, Html } from "@react-three/drei";
+import { CameraControls } from "@react-three/drei";
 import { EffectComposer, N8AO, SMAA, ToneMapping } from "@react-three/postprocessing";
 import { useThree } from "@react-three/fiber";
 import { ToneMappingMode } from "postprocessing";
@@ -9,6 +9,7 @@ import type { World } from "@shared/world";
 import { settingOf, STAGES } from "./look";
 import Parts from "./Parts";
 import Pipes from "./Pipes";
+import Names from "./Names";
 import Places from "./Places";
 
 interface Props {
@@ -16,13 +17,15 @@ interface Props {
   /** The part being looked at, if any. */
   focus?: string;
   onFocus?: (id: string | undefined) => void;
+  /** The trip to light up; the main one if not given. */
+  trip?: number;
   /** Hide the names, for testing yourself. */
   quiet?: boolean;
   /** Share of the width covered by a panel on the right. */
   covered?: number;
 }
 
-export default function Outside({ world, focus, onFocus, quiet, covered = 0 }: Props) {
+export default function Outside({ world, focus, onFocus, trip, quiet, covered = 0 }: Props) {
   const layout = useMemo(() => layOut(world), [world]);
   const stage = STAGES[settingOf(world)];
   const controls = useRef<CameraControls>(null);
@@ -59,16 +62,8 @@ export default function Outside({ world, focus, onFocus, quiet, covered = 0 }: P
       </mesh>
       <Places world={world} layout={layout} />
       <Parts world={world} layout={layout} />
-      <Pipes world={world} layout={layout} focus={focus} />
-      {!quiet &&
-        layout.parts.map((placed) => (
-          <Html key={placed.part.id} position={[placed.x, placed.y + placed.height + 0.22, 0.9]} center zIndexRange={[10, 0]}>
-            <button type="button" onClick={() => onFocus?.(placed.part.id)} className={`part-tag ${focus === placed.part.id ? "is-on" : focus ? "is-dim" : ""}`}>
-              <b>{placed.index + 1}</b>
-              <span>{placed.part.name}</span>
-            </button>
-          </Html>
-        ))}
+      <Pipes world={world} layout={layout} focus={focus} trip={trip} />
+      {!quiet && <Names layout={layout} focus={focus} onFocus={onFocus} />}
       <CameraControls
         ref={controls} makeDefault smoothTime={0.45} minAzimuthAngle={-0.75} maxAzimuthAngle={0.75} minPolarAngle={1} maxPolarAngle={1.56}
         minDistance={4} maxDistance={reach * 3.2}

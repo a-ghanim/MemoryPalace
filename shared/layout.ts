@@ -1,4 +1,4 @@
-import type { Link, Part, World, Zone } from "./world";
+import { mainTrip, type Link, type Part, type World, type Zone } from "./world";
 
 /**
  * Works out where everything in a World goes. The AI says which place holds what; this decides
@@ -145,11 +145,11 @@ export function layOut(world: World): Layout {
     });
   }
 
-  return { zones, parts, links: route(world.links, parts, zones, width, height), width, height, gravity };
+  return { zones, parts, links: route(world.links, parts, zones, width, height, mainTrip(world)), width, height, gravity };
 }
 
 /** Finds each connection a way that bends little, keeps off other parts and avoids other pipes. */
-function route(links: Link[], parts: PlacedPart[], zones: PlacedZone[], width: number, height: number): PlacedLink[] {
+function route(links: Link[], parts: PlacedPart[], zones: PlacedZone[], width: number, height: number, main: number): PlacedLink[] {
   const margin = 2;
   const across = Math.ceil((width + margin * 2) / CELL);
   const up = Math.ceil((height + margin * 2) / CELL);
@@ -209,9 +209,9 @@ function route(links: Link[], parts: PlacedPart[], zones: PlacedZone[], width: n
         let price = 1 + busy[next];
         if (cell !== start && d !== facing) price += 3.2;
         if (owner[next] >= 0 && owner[next] !== from && owner[next] !== to) price += 14;
-        if (outside[next]) price += 3.5;
+        if (outside[next]) price += toY(ny) < 0.25 ? 1e6 : 3.5;
         // Going through a wall is fine. Running along inside one hides the pipe.
-        if ((wall[next] & 1 && dx === 0) || (wall[next] & 2 && dy === 0)) price += 18;
+        if ((wall[next] & 1 && dx === 0) || (wall[next] & 2 && dy === 0)) price += 90;
         const total = cost[state] + price;
         const key = next * 4 + d;
         if (total < cost[key]) {
@@ -224,11 +224,17 @@ function route(links: Link[], parts: PlacedPart[], zones: PlacedZone[], width: n
     const cells: number[] = [];
     for (let state = end; state >= 0; state = before[state]) cells.push(state >> 2);
     cells.reverse();
-    for (const cell of cells) if (owner[cell] !== from && owner[cell] !== to) busy[cell] += 4;
+    for (const cell of cells) {
+      if (owner[cell] === from || owner[cell] === to) continue;
+      busy[cell] += 6;
+      const [cx, cy] = [cell % across, Math.floor(cell / across)];
+      for (const [dx, dy] of STEPS) if (cx + dx >= 0 && cy + dy >= 0 && cx + dx < across && cy + dy < up) busy[at(cx + dx, cy + dy)] += 1.5;
+    }
     return cells.map((cell) => [toX(cell % across), toY(Math.floor(cell / across))]);
   };
 
-  const placed = links.map((link, index): PlacedLink => {
+  const order = links.map((link, index) => ({ link, index })).sort((a, b) => Number(b.link.loop === main) - Number(a.link.loop === main) || a.index - b.index);
+  const placed = order.map(({ link, index }): PlacedLink => {
     const from = parts.findIndex((p) => p.part.id === link.from);
     const to = parts.findIndex((p) => p.part.id === link.to);
     const cells = find(from, to);
@@ -250,5 +256,5 @@ function route(links: Link[], parts: PlacedPart[], zones: PlacedZone[], width: n
     });
     return { link, index, way, depth: -1.15 + loops.indexOf(link.loop) * 0.62, holes };
   });
-  return placed;
+  return placed.sort((a, b) => a.index - b.index);
 }

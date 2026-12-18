@@ -13,13 +13,6 @@ export const SURFACES = [
   "metal", "brick", "concrete", "wood", "plaster", "glass", "circuit", "fabric", "space",
 ] as const;
 export const GATES = ["none", "valve", "door", "iris", "grate", "fan", "filter", "membrane", "arch", "beams", "ring"] as const;
-export const THINGS = [
-  "vessels", "cords", "folds", "bubbles", "cells", "spheres", "spikes", "fibres", "helix",
-  "pipes", "coils", "fins", "wires", "gears", "tanks", "screens", "lamps", "crates", "barrels",
-  "columns", "shelves", "books", "papers", "benches", "statues", "machines", "carts", "rails", "ladders",
-  "crystals", "boulders", "stalactites", "roots", "trees", "grass", "flowers", "mushrooms", "leaves",
-  "flames", "stars", "planets", "clouds", "buildings", "people", "flags", "coins", "boats", "cars",
-] as const;
 export const TRAVELLERS = ["discs", "bubbles", "drops", "sparks", "streaks", "grains", "cubes", "sheets", "leaves", "people"] as const;
 export const SHAPES = ["box", "ball", "tube", "cone", "ring", "dome"] as const;
 
@@ -72,13 +65,24 @@ const solid = z.string().transform((text, context) => {
   };
 });
 
+export type Solid = z.output<typeof solid>;
+
+/** Something really found in a space, built from solids the same way a part is. */
+const thingSchema = z.object({
+  name: needed(40),
+  count: within(1, 6, 2).transform(Math.round),
+  spot: oneOf(["floor", "wall", "ceiling", "air"], "floor"),
+  size: oneOf(["small", "medium", "large"], "medium"),
+  build: listOf(solid, 12),
+}).refine((thing) => thing.build.length >= 3);
+
 const insideSchema = z.object({
   space: oneOf(SPACES, "chamber"),
   size: oneOf(["small", "medium", "large"], "medium"),
   surface: oneOf(SURFACES, "rock"),
   light: hex("#ffe2b8"),
   notice: words(200).catch(""),
-  things: listOf(z.object({ kind: z.enum(THINGS), color: hex("#b8a088"), amount: oneOf(["few", "some", "many"], "some") }), 3),
+  things: listOf(thingSchema, 4),
 });
 
 const id = needed(40).transform((value) => value.toLowerCase().replace(/[^a-z0-9]+/g, "_"));
@@ -175,6 +179,17 @@ export function partsOf(trips: Trips): { id: string; name: string }[] {
   }
   return [...names].map(([key, name]) => ({ id: key, name: name || key.replace(/_/g, " ") }));
 }
+
+/** The trip the system is for: the longest one that reaches whoever it serves. */
+export function mainTrip(trips: Pick<Trips, "loops" | "serves">): number {
+  const ranked = trips.loops
+    .map((loop, index) => ({ index, serves: loop.steps.some((step) => step.part === trips.serves), length: loop.steps.length }))
+    .sort((a, b) => Number(b.serves) - Number(a.serves) || b.length - a.length);
+  return ranked[0]?.index ?? 0;
+}
+
+/** One strong colour per trip, so each can be followed by eye; the moving things show its state. */
+export const TRIP_COLORS = ["#1f6fe5", "#e0421f", "#14a058", "#9440d8", "#e8a20c"];
 
 /** The connections follow from the trips, so every trip is whole and every loop closes. */
 export function linksOf(trips: Trips): Link[] {
@@ -284,5 +299,4 @@ export function settle(places: Places, parts: { id: string }[]): Places {
 }
 
 export type Surface = (typeof SURFACES)[number];
-export type Thing = (typeof THINGS)[number];
 export type Gate = (typeof GATES)[number];
