@@ -149,6 +149,8 @@ export const places = sqliteTable(
     posed: text("posed"),
     splat: text("splat"),
     error: text("error"),
+    /** A small JPEG of the first photo, as base64, shown blurred while the room opens. Rooms made before this have none. */
+    poster: text("poster"),
     createdAt: createdAt("created_at").notNull(),
   },
   (table) => [index("places_user").on(table.userId)],

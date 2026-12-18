@@ -24,6 +24,15 @@ import { LimitReached, peek, refund, spend } from "./limits";
 // ATLAS_URL is only for tests against a stand-in; the live site talks to World Labs.
 const atlasUrl = () => process.env.ATLAS_URL ?? "https://api.atlas.worldlabs.ai/api/v2";
 const PER_DAY = 3;
+// Characters of base64, so about 150 KB and 300 KB of picture.
+const POSTER_MAX = 200_000;
+const POSTER_FALLBACK_MAX = 400_000;
+
+/** The picture kept with a place: the small one sent for it, or else the first photo if that is small already. */
+function posterFrom(input: { images: string[]; poster?: string }) {
+  const first = input.poster ?? (input.images[0].length <= POSTER_FALLBACK_MAX ? input.images[0] : null);
+  return first ? first.slice("data:image/jpeg;base64,".length) : null;
+}
 const DAY = 24 * 60 * 60 * 1000;
 
 const key = () => process.env.WLT_API_KEY ?? "";
@@ -93,7 +102,16 @@ function doorOf(posed: string | null) {
   return { from, to: [from[0] + fx, eye, from[2] + fz] };
 }
 
-const shown = (place: PlaceRow) => ({ id: place.id, name: place.name, state: place.state, quality: place.quality, error: place.error, door: doorOf(place.posed) });
+const shown = (place: PlaceRow) => ({
+  id: place.id,
+  name: place.name,
+  state: place.state,
+  quality: place.quality,
+  error: place.error,
+  door: doorOf(place.posed),
+  // Only where there is one; rooms made before posters keep the plain cover.
+  ...(place.poster ? { poster: `/api/places/${place.id}/poster` } : {}),
+});
 
 type Posed = { imageAsset: { assetId: string }; camera: any; depth: { depthAsset: { assetId: string } } };
 
@@ -175,6 +193,8 @@ const makeInput = z.object({
   quality: z.enum(["draft", "full"]),
   portrait: z.boolean(),
   images: z.array(z.string().regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/).max(3_000_000)).min(1).max(64),
+  // A small copy of the first photo, about 640 px on the long side, to show while the room opens.
+  poster: z.string().regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/).max(POSTER_MAX).optional(),
 });
 
 export function registerPlaces(app: Express) {
@@ -260,7 +280,7 @@ export function registerPlaces(app: Express) {
         },
         `${id}:pose`,
       );
-      const place = db.insert(places).values({ id, userId: user.id, name: input.data.name, quality: input.data.quality, state: "posing", operation: op.id }).returning().get();
+      const place = db.insert(places).values({ id, userId: user.id, name: input.data.name, quality: input.data.quality, state: "posing", operation: op.id, poster: posterFrom(input.data) }).returning().get();
       res.status(201).json({ ...shown(place), mine: true, shared: role === "owner" });
     } catch (error) {
       if (role === "visitor") refund(req, "room"); // World Labs never started it
@@ -278,6 +298,17 @@ export function registerPlaces(app: Express) {
     } catch (error) {
       res.json({ ...shown(place), note: error instanceof AtlasError ? error.message : "Couldn't reach World Labs just now." });
     }
+  });
+
+  // The small picture the room was made from, for whoever may see the room.
+  app.get("/api/places/:id/poster", (req: Request, res: Response) => {
+    const place = db.select().from(places).where(eq(places.id, String(req.params.id))).get();
+    if (!place?.poster || !canSee(req, place)) return void res.status(404).json({ error: "Place not found" });
+    // Public only once it is the owner's ready room, as with the room itself.
+    const shared = place.state === "ready" && place.userId === ownerId();
+    res.setHeader("content-type", "image/jpeg");
+    res.setHeader("cache-control", `${shared ? "public" : "private"}, max-age=86400, immutable`);
+    res.send(Buffer.from(place.poster, "base64"));
   });
 
   // The room itself, fetched fresh from Atlas each time; its links last 15 minutes.

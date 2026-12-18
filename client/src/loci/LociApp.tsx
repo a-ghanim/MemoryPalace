@@ -714,7 +714,7 @@ function Places({ onClose }: { onClose: () => void }) {
       }, CHECK_LIMIT_MS);
       const reply = await fetch("/api/places", {
         method: "POST", headers: { "content-type": "application/json" }, signal: ctrl.signal,
-        body: JSON.stringify({ name: name.trim() || "My room", quality: owner ? quality : "draft", portrait, images: shrunk.map((s) => s.data) }),
+        body: JSON.stringify({ name: name.trim() || "My room", quality: owner ? quality : "draft", portrait, images: shrunk.map((s) => s.data), poster: shrunk[0]?.poster }),
       });
       const body = await reply.json().catch(() => ({}));
       if (!reply.ok) {
