@@ -68,12 +68,14 @@ The limit is stated too. A large review rated imagery for learning long texts as
 ## How it is protected
 
 - Palaces live in the browser and are copied to the server, as a guest until you pick a name and password. Thirty palaces each. Another visitor cannot read or overwrite yours (tested).
-- Only the site's owner can make a room from photos, with their own Atlas key. Visitors can walk those rooms and cannot spend anything (tested: the endpoints refuse them).
+- Only the site's owner can make a room from photos, with their own Atlas key. Visitors can walk those rooms and cannot spend anything (tested: the endpoints refuse them). A stranger's upload is turned away before it is read: 30 MB refused in a hundredth of a second.
 - At Atlas's published prices a draft room is $0.50 and a full one $5. The app allows three a day.
+- Each visitor has daily allowances, and a burst limit of 90 changes a minute on top. Flooded on 18 December with 450 saves at once from one address, the server took 89 and refused the rest, so nobody can use up a day's allowance in a second, and a neighbour on another address saved normally throughout.
 
 ## What is not done
 
-- **No room has been made from photos yet.** The code is written and stops before the first paid call. It needs Abdou's Atlas key and his yes. The docs disagree with themselves on how to ask for a draft, so the first call is a test.
+- **No room has been made from Abdou's own photos yet.** The steps were tried by hand on 18 December from a single picture: Atlas placed it, imagined eleven views around it and built a draft room in a few minutes, $0.50 for the room plus a step with no published price. The front of the room was sharp; behind the viewer it was softer and invented. That run showed what the app now does: one photo is enough, Atlas's rooms come the right way up, and you arrive where the photo was taken, at eye height.
+- **The look of a default room is not settled.** Attempts to paint one (a Halawa House courtyard, then modern versions of it) were rejected. A room from a real place is the route left.
 - **The sample room is not ours.** It is a World Labs scene from the Spark examples, credited and loaded from their address. A public demo needs a room of our own.
 - **Nobody but us has used it.** The checks so far are type checks, a production build, the whole loop in a browser on desktop and phone, and the server's refusals.
 - The 3D part is a 3 MB download, loaded after the page. On a slow phone that wait is real.

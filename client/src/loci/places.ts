@@ -10,6 +10,8 @@ export interface Place {
   credit: string;
   /** How far you can step from where the scene was captured before it smears. */
   reach: number;
+  /** Stored the right way up, as Atlas builds them. The Spark sample scenes are stored with y pointing down. */
+  upright?: boolean;
 }
 
 /**
@@ -28,10 +30,12 @@ export const SAMPLE: Place = {
 export interface MadePlace {
   id: string;
   name: string;
-  state: "posing" | "building" | "ready" | "failed";
+  state: "posing" | "imagining" | "building" | "ready" | "failed";
   quality: "draft" | "full";
   error: string | null;
   note?: string;
+  /** Where the first photo was taken, as the server works it out. */
+  door?: { from: Vec; to: Vec } | null;
 }
 
 /** Places made from the site owner's photos, which everyone can walk. */
@@ -51,10 +55,11 @@ const fromMade = (made: MadePlace): Place => ({
   id: `atlas:${made.id}`,
   name: made.name,
   url: `/api/places/${made.id}/room.spz`,
-  // Atlas puts the first photo's camera at the origin, looking ahead.
-  door: { from: [0, 0, 0], to: [0, 0, -1] },
+  // Where the first photo was taken; the origin, looking ahead, if the server didn't say.
+  door: made.door ?? { from: [0, 1.6, 0], to: [0, 1.6, -1] },
   credit: "Made from photos with World Labs Atlas",
   reach: 1.2,
+  upright: true,
 });
 
 export const allPlaces = (made: MadePlace[]): Place[] => [SAMPLE, ...made.filter((m) => m.state === "ready").map(fromMade)];

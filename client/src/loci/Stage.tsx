@@ -18,8 +18,8 @@ export interface StageHandle {
  * The room, filling the window, with pins laid over it. Drag to look around. A tap that is not a
  * drag is passed on with the point in the room it landed on.
  */
-export const Stage = forwardRef<StageHandle, { url: string; pins: Pin[]; onTap?: (at: Vec, x: number, y: number) => void; start: { from: Vec; to: Vec } }>(
-  function Stage({ url, pins, onTap, start }, ref) {
+export const Stage = forwardRef<StageHandle, { url: string; upright?: boolean; pins: Pin[]; onTap?: (at: Vec, x: number, y: number) => void; start: { from: Vec; to: Vec } }>(
+  function Stage({ url, upright, pins, onTap, start }, ref) {
     const host = useRef<HTMLDivElement>(null);
     const room = useRef<Room | null>(null);
     const nodes = useRef(new Map<string, HTMLDivElement>());
@@ -45,7 +45,7 @@ export const Stage = forwardRef<StageHandle, { url: string; pins: Pin[]; onTap?:
       import("./room")
         .then(({ Room }) => {
           if (gone) return;
-          made = new Room(host.current!, url);
+          made = new Room(host.current!, url, upright);
           room.current = made;
           made.frameShift = queued.current.framed ? 1 : 0;
           made.go(queued.current.from, queued.current.to, true);
@@ -71,7 +71,7 @@ export const Stage = forwardRef<StageHandle, { url: string; pins: Pin[]; onTap?:
         made?.dispose();
         room.current = null;
       };
-    }, [url]);
+    }, [url, upright]);
 
     // Drag to turn; a short press without moving is a tap.
     const press = useRef<{ x: number; y: number; moved: boolean; id: number } | null>(null);

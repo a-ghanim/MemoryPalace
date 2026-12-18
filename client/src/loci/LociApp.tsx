@@ -66,7 +66,7 @@ export default function LociApp() {
 
   return (
     <div className="loci">
-      <Stage ref={stage} url={place.url} pins={pins} start={place.door} onTap={screen === "place" ? (at) => placing.current?.(at) : undefined} />
+      <Stage ref={stage} url={place.url} upright={place.upright} pins={pins} start={place.door} onTap={screen === "place" ? (at) => placing.current?.(at) : undefined} />
       <Bar palace={palace} screen={screen} />
       {screen === "home" && <Home onScience={() => setScience(true)} onAccount={() => setAccount(true)} onPlaces={() => setPlaces(true)} />}
       {screen === "make" && <Make />}
@@ -481,13 +481,14 @@ function Places({ onClose }: { onClose: () => void }) {
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
-  const waiting = made.some((m) => m.state === "posing" || m.state === "building");
+  const working = (m: MadePlace) => m.state === "posing" || m.state === "imagining" || m.state === "building";
+  const waiting = made.some(working);
 
   // While Atlas works, ask now and then; each ask moves it on.
   useEffect(() => {
     if (!waiting) return;
     const t = setInterval(async () => {
-      for (const m of useMadePlaces.getState().made.filter((p) => p.state === "posing" || p.state === "building")) {
+      for (const m of useMadePlaces.getState().made.filter(working)) {
         await fetch(`/api/places/${m.id}`).catch(() => null);
       }
       await load();
@@ -519,13 +520,13 @@ function Places({ onClose }: { onClose: () => void }) {
   };
 
   const status = (m: MadePlace) =>
-    m.state === "ready" ? "Ready to use" : m.state === "failed" ? m.error ?? "Failed" : m.state === "posing" ? "Placing your photos…" : m.quality === "full" ? "Building the room, about 20 minutes…" : "Building the room…";
+    m.state === "ready" ? "Ready to use" : m.state === "failed" ? m.error ?? "Failed" : m.state === "posing" ? "Placing your photos…" : m.state === "imagining" ? "Imagining the rest of the room…" : m.quality === "full" ? "Building the room, about 20 minutes…" : "Building the room…";
 
   return (
     <div className="sheet" role="dialog" aria-modal="true" aria-labelledby="places-title" onClick={onClose}>
       <div className="sheet-body is-narrow" onClick={(e) => e.stopPropagation()}>
         <h1 id="places-title">Your places</h1>
-        <p className="panel-help">Walk slowly round a room you know and take 15 to 30 photos, each overlapping the last. World Labs Atlas turns them into a room you can stand in. Everyone who visits this site can walk the rooms you make.</p>
+        <p className="panel-help">One photo of a place you love is enough: World Labs Atlas builds the room around it, sharp where the photo looks and softer behind you. For the whole room in detail, walk slowly round it and take 15 to 30 photos, each overlapping the last. Everyone who visits this site can walk the rooms you make.</p>
         {made.length > 0 && (
           <ul className="list">
             {made.map((m) => (
@@ -544,7 +545,7 @@ function Places({ onClose }: { onClose: () => void }) {
         {error && <p className="note" role="alert">{error}</p>}
         <div className="panel-actions">
           <button className="btn is-quiet" onClick={onClose}>Close</button>
-          <button className="btn is-go" disabled={files.length < 2 || Boolean(busy)} onClick={send}>{busy || `Make it from ${files.length} photos`}</button>
+          <button className="btn is-go" disabled={files.length < 1 || Boolean(busy)} onClick={send}>{busy || (files.length === 1 ? "Make it from 1 photo" : `Make it from ${files.length} photos`)}</button>
         </div>
       </div>
     </div>

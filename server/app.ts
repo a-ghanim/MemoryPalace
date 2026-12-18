@@ -1,6 +1,6 @@
 import express, { type Request, type Response, type NextFunction } from "express";
 import { setupAuth } from "./auth";
-import { spend } from "./limits";
+import { slowDown, spend } from "./limits";
 import { registerLoci } from "./loci";
 import { registerPlaces } from "./places";
 import { registerRoutes } from "./routes";
@@ -8,9 +8,10 @@ import { registerRoutes } from "./routes";
 export function createApp() {
   const app = express();
   app.disable("x-powered-by");
-  // Photos for a new place come as JPEGs in the body; everything else is small.
-  app.use("/api/places", express.json({ limit: "40mb" }));
-  app.use(express.json({ limit: "100kb" }));
+  // Bodies are small, except photos for a new place, which that route reads itself once it knows
+  // the sender is the site's owner.
+  const small = express.json({ limit: "100kb" });
+  app.use((req, res, next) => (req.method === "POST" && req.path === "/api/places" ? next() : small(req, res, next)));
 
   app.use((req, res, next) => {
     const start = Date.now();
@@ -21,7 +22,10 @@ export function createApp() {
   });
 
   app.use("/api", (req, _res, next) => {
-    if (req.method !== "GET" && req.method !== "HEAD") spend(req, "write");
+    if (req.method !== "GET" && req.method !== "HEAD") {
+      slowDown(req);
+      spend(req, "write");
+    }
     next();
   });
   setupAuth(app);

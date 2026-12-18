@@ -138,11 +138,13 @@ export const places = sqliteTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
-    /** posing → building → ready, or failed. */
-    state: text("state").$type<"posing" | "building" | "ready" | "failed">().notNull(),
+    /** posing → (imagining, for a single photo) → building → ready, or failed. */
+    state: text("state").$type<"posing" | "imagining" | "building" | "ready" | "failed">().notNull(),
     /** "draft" ($0.50, about 30 seconds) or "full" ($5, about 20 minutes), at Atlas's prices. */
     quality: text("quality").$type<"draft" | "full">().notNull(),
     operation: text("operation"),
+    /** A single photo, once placed: kept as JSON so its views can be added to it before the room is built. */
+    posed: text("posed"),
     splat: text("splat"),
     error: text("error"),
     createdAt: createdAt("created_at").notNull(),

@@ -27,14 +27,15 @@ export class Room {
   private calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   onFrame: (project: (point: Vec) => { x: number; y: number; seen: boolean }) => void = () => {};
 
-  constructor(private host: HTMLElement, url: string) {
+  constructor(private host: HTMLElement, url: string, upright = false) {
     this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
     this.camera = new THREE.PerspectiveCamera(this.fov(), 1, 0.01, 200);
     host.appendChild(this.renderer.domElement);
     this.scene.add(new SparkRenderer({ renderer: this.renderer }));
     this.splat = new SplatMesh({ url });
-    this.splat.quaternion.set(1, 0, 0, 0); // World Labs scenes are stored with y pointing down
+    // The Spark sample scenes are stored with y pointing down; rooms Atlas builds are already upright.
+    if (!upright) this.splat.quaternion.set(1, 0, 0, 0);
     this.scene.add(this.splat);
     this.ready = this.splat.initialized.then(() => undefined);
     this.resize();
