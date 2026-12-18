@@ -27,6 +27,28 @@ const remember = () => {
   }
 };
 
+/**
+ * Who this browser last signed in as. If that name is set and the server no longer knows the
+ * browser, nothing is sent: a new guest would be handed palaces that belong to the account.
+ */
+const WHO = "memory-palace:loci:account";
+const account = () => {
+  try {
+    return localStorage.getItem(WHO);
+  } catch {
+    return null;
+  }
+};
+const setAccount = (name: string | null) => {
+  try {
+    if (name) localStorage.setItem(WHO, name);
+    else localStorage.removeItem(WHO);
+  } catch {
+    /* Without storage there is nothing to remember. */
+  }
+};
+const SIGNED_OUT = "You were signed out. Sign in again to keep saving across devices.";
+
 /** Palaces the server refused, by the edit date refused, so the same copy isn't sent again. */
 const refused = new Map<string, number>();
 /** After the server says this browser is no longer signed in, nothing is sent until it is again. */
@@ -44,7 +66,7 @@ const lostSession = () => {
   useAuth.setState({ user: null });
   if (was?.username) {
     paused = true;
-    say("You were signed out. Sign in again to keep saving across devices.");
+    say(SIGNED_OUT);
   }
 };
 
@@ -108,7 +130,7 @@ async function push() {
 }
 
 async function pushOnce() {
-  if (paused) return;
+  if (paused || (account() && !named())) return;
   const palaces = usePalaces.getState().palaces;
   const changed = palaces.filter((p) => p.memories.length && sent.get(p.id) !== p.updatedAt && refused.get(p.id) !== p.updatedAt);
   const gone = [...sent.keys()].filter((id) => !palaces.some((p) => p.id === id));
@@ -128,9 +150,10 @@ async function pushOnce() {
       else sent.set(palace.id, palace.updatedAt);
     } else if (reply.status === 409) {
       // The id is under another account, left over from one that used this browser. Keep the palace under a new one.
+      const fresh = makeId();
       usePalaces.setState((state) => ({
-        palaces: state.palaces.map((p) => (p.id === palace.id ? { ...p, id: makeId() } : p)),
-        openId: state.openId === palace.id ? null : state.openId,
+        palaces: state.palaces.map((p) => (p.id === palace.id ? { ...p, id: fresh } : p)),
+        openId: state.openId === palace.id ? fresh : state.openId,
       }));
       again = true;
     } else if (reply.status === 401) {
@@ -156,7 +179,12 @@ export function startSync() {
   if (started) return;
   started = true;
   void (async () => {
-    await useAuth.getState().checkAuth();
+    const answered = await useAuth.getState().checkAuth();
+    if (answered && !named() && account()) {
+      // The session ended while this browser was away (it expired, or the password was changed elsewhere).
+      paused = true;
+      say(SIGNED_OUT);
+    }
     if (useAuth.getState().user) await pull();
     await push();
   })();
@@ -174,6 +202,12 @@ export function startSync() {
 
 /** After signing in, the account's palaces join the ones here. */
 export async function afterSignIn() {
+  // What this browser sent as a guest now sits under the account, and what didn't fit there is still
+  // here, so the first pull only merges. Only coming back to the same account keeps what is known,
+  // so that what was deleted elsewhere in the meantime goes from here too.
+  const name = useAuth.getState().user?.username ?? null;
+  if (account() !== name) sent = new Map();
+  setAccount(name);
   paused = false;
   refused.clear();
   say("");
@@ -187,6 +221,7 @@ export function forgetPalaces() {
   sent = new Map();
   refused.clear();
   remember();
+  setAccount(null);
   say("");
   usePalaces.setState({ palaces: [], openId: null, screen: "home", stop: 0, session: null });
 }
@@ -197,7 +232,8 @@ export function forgetPalaces() {
  */
 export async function signOut(): Promise<string | null> {
   await push();
-  const waiting = usePalaces.getState().palaces.filter((p) => p.memories.length && sent.get(p.id) !== p.updatedAt).length;
+  // A palace the server refused (over the limit) can't be saved by waiting, and its note says so.
+  const waiting = usePalaces.getState().palaces.filter((p) => p.memories.length && sent.get(p.id) !== p.updatedAt && refused.get(p.id) !== p.updatedAt).length;
   if (waiting) {
     return `${waiting === 1 ? "One palace isn't" : `${waiting} palaces aren't`} saved to your account yet, and signing out would lose ${waiting === 1 ? "it" : "them"}. Check your connection and try again.`;
   }

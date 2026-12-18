@@ -8,7 +8,8 @@ interface User {
 
 interface AuthState {
   user: User | null;
-  checkAuth: () => Promise<void>;
+  /** Asks who is signed in. True if the server answered, so "nobody" can be told from "offline". */
+  checkAuth: () => Promise<boolean>;
   /** Makes sure there is somebody to save for: a guest, if nobody has signed in. */
   ensureUser: () => Promise<void>;
   login: (username: string, password: string) => Promise<void>;
@@ -37,7 +38,9 @@ export const useAuth = create<AuthState>((set, get) => ({
 
   checkAuth: async () => {
     const response = await fetch("/api/auth/me").catch(() => null);
-    if (response?.ok) set({ user: await response.json() });
+    if (!response?.ok) return false;
+    set({ user: await response.json() });
+    return true;
   },
   ensureUser: async () => {
     if (!get().user) set({ user: await post("guest") });

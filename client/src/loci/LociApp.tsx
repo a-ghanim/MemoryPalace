@@ -128,6 +128,10 @@ function Home({ onScience, onAccount, onPlaces, onExamples }: { onScience: () =>
   const note = useSyncNote((s) => s.note);
   const [away, setAway] = useState("");
   const leave = async () => setAway((await signOut()) ?? "");
+  const openAccount = (view: AccountView) => {
+    accountStartsOn = view;
+    onAccount();
+  };
   const make = () => usePalaces.setState({ screen: "make", openId: null });
   return (
     <section className="panel home">
@@ -176,15 +180,15 @@ function Home({ onScience, onAccount, onPlaces, onExamples }: { onScience: () =>
         <button className="btn is-quiet" onClick={onExamples}>Try an example</button>
         {role && <button className="btn is-quiet" onClick={onPlaces}>{role === "owner" ? "Your places" : "Make a room from your photo"}</button>}
       </div>
-      {(palaces.length > 0 || user?.username) && (
-        <p className="home-foot">
-          {user?.username ? (
-            <>Saved to <strong>{user.username}</strong>. <button className="link" onClick={onAccount}>Account</button> <button className="link" onClick={() => void leave()}>Sign out</button></>
-          ) : (
-            <>Saved in this browser. <button className="link" onClick={onAccount}>Keep them on every device</button></>
-          )}
-        </p>
-      )}
+      <p className="home-foot">
+        {user?.username ? (
+          <>Saved to <strong>{user.username}</strong>. <button className="link" onClick={() => openAccount("manage")}>Account</button> <button className="link" onClick={() => void leave()}>Sign out</button></>
+        ) : palaces.length > 0 ? (
+          <>Saved in this browser. <button className="link" onClick={() => openAccount("join")}>Keep them on every device</button> <button className="link" onClick={() => openAccount("signin")}>Sign in</button></>
+        ) : (
+          <>Have an account? <button className="link" onClick={() => openAccount("signin")}>Sign in</button></>
+        )}
+      </p>
       {(away || note) && <p className="home-foot is-note" role="alert">{away || note}</p>}
     </section>
   );
@@ -753,6 +757,8 @@ function Places({ onClose }: { onClose: () => void }) {
 }
 
 type AccountView = "join" | "signin" | "manage" | "password" | "delete";
+/** Which view the Account sheet opens on, set by the link that opens it. */
+let accountStartsOn: AccountView = "join";
 
 const nameWhy = (name: string) => (name.length < 3 ? "Names need at least 3 characters." : name.length > 50 ? "Names can be up to 50 characters." : "");
 const passwordWhy = (password: string) => (password.length < 8 ? "Passwords need at least 8 characters." : password.length > 100 ? "Passwords can be up to 100 characters." : "");
@@ -761,7 +767,7 @@ const passwordWhy = (password: string) => (password.length < 8 ? "Passwords need
 function Account({ onClose }: { onClose: () => void }) {
   const user = useAuth((s) => s.user);
   const owner = useMadePlaces((s) => s.role === "owner");
-  const [view, setView] = useState<AccountView>(user?.username ? "manage" : "join");
+  const [view, setView] = useState<AccountView>(() => (user?.username ? "manage" : accountStartsOn === "signin" ? "signin" : "join"));
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [next, setNext] = useState("");
