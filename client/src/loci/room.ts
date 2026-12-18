@@ -22,6 +22,8 @@ export class Room {
   private yaw = 0;
   private pitch = 0;
   private stopped = false;
+  /** When the last frame was drawn, so the spring-back runs on time, not on frames. */
+  private last = 0;
   /** A finger or the mouse is down on the room. Past the edge the view gives a little while held, and springs back after. */
   private held = false;
   /** 1 when a card covers part of the screen, so the spot is framed beside it. */
@@ -51,8 +53,14 @@ export class Room {
     this.renderer.setAnimationLoop((time) => this.frame(time));
   }
 
+  /**
+   * A tall phone screen sees 78°, which is more than the sharp part of the room, so there the
+   * view is kept to where it stands. A wide screen sees 54° high: narrow enough that the soft
+   * floor and the guessed ceiling fall outside the frame at the home view, and the view can still
+   * turn about 13° either way and tilt about 5° before it reaches the edge of what is sharp.
+   */
   private fov() {
-    return innerWidth < innerHeight ? 78 : 62;
+    return innerWidth < innerHeight ? 78 : 54;
   }
 
   private resize() {
@@ -113,6 +121,8 @@ export class Room {
       this.to.lerpVectors(f.aimFrom, f.aimTo, k);
       if (t >= 1) this.flight = null;
     }
+    const dt = this.last ? Math.min(0.1, Math.max(0, (time - this.last) / 1000)) : 1 / 60;
+    this.last = time;
     // A slow breath, so the room reads as space rather than a picture.
     const sway = this.calm ? 0 : Math.sin(time / 2400) * 0.012;
     this.camera.position.copy(this.from);
@@ -122,7 +132,7 @@ export class Room {
     const tall = this.host.clientHeight > this.host.clientWidth;
     const turnShift = tall ? -0.08 * this.panelShift : -0.16 * this.frameShift;
     const tiltShift = tall ? -0.22 * this.frameShift - 0.4 * this.panelShift : 0;
-    const [yaw, pitch] = this.sharp ? this.keepInside(this.sharp, turnShift, tiltShift) : [this.yaw, this.pitch];
+    const [yaw, pitch] = this.sharp ? this.keepInside(this.sharp, turnShift, tiltShift, dt) : [this.yaw, this.pitch];
     this.camera.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), yaw + turnShift);
     this.camera.rotateX(pitch + tiltShift);
     this.renderer.render(this.scene, this.camera);
@@ -140,26 +150,32 @@ export class Room {
    * little, harder the further you push, and springs back when let go. A stop that already faces
    * past the edge keeps its view; you can only turn back from it. Returns the turn and tilt to show.
    */
-  private keepInside(sharp: { half: number; axis: number }, turnShift: number, tiltShift: number): [number, number] {
+  private keepInside(sharp: { half: number; axis: number }, turnShift: number, tiltShift: number, dt: number): [number, number] {
     const halfHigh = (this.camera.fov * Math.PI) / 360;
     const halfWide = Math.atan(Math.tan(halfHigh) * this.camera.aspect);
     const ahead = this.to.clone().sub(this.camera.position);
     const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
     const give = 0.05;
+    // The edge of the sharp part is itself a little soft, so the view stops about a degree short of it.
+    const edge = 0.015;
+    // Spring back by elapsed time (about 80 ms to close most of the gap), the same at 30 and 144 Hz.
+    const back = this.calm ? 1 : 1 - Math.exp(-dt / 0.08);
     const settle = (base: number, offset: number, lo: number, hi: number): [number, number] => {
       const [low, high] = [Math.min(lo, base), Math.max(hi, base)];
       let at = THREE.MathUtils.clamp(base + offset, low - 3 * give, high + 3 * give);
-      if (!this.held) at += (THREE.MathUtils.clamp(at, low, high) - at) * (this.calm ? 1 : 0.2);
+      if (!this.held) at += (THREE.MathUtils.clamp(at, low, high) - at) * back;
       const shown = at > high ? high + give * Math.tanh((at - high) / give) : at < low ? low - give * Math.tanh((low - at) / give) : at;
       return [at - base, shown - base];
     };
     const baseTurn = wrap(Math.atan2(-ahead.x, -ahead.z) - sharp.axis) + turnShift;
-    const turnLimit = Math.max(0, sharp.half - halfWide);
+    const turnLimit = Math.max(0, sharp.half - halfWide - edge);
     const [yaw, shownYaw] = settle(baseTurn, this.yaw, -turnLimit, turnLimit);
     // Up and down: the photo saw about 32° above and below eye level; the ceiling and floor past that are guessed.
     const baseTilt = Math.atan2(ahead.y, Math.hypot(ahead.x, ahead.z)) + tiltShift;
-    const tiltLimit = 0.56 - halfHigh;
-    const [pitch, shownPitch] = settle(baseTilt, this.pitch, -tiltLimit, tiltLimit);
+    const tiltLimit = 0.56 - halfHigh - edge;
+    // On a tall phone screen the strip above the panel is all you see, and tilting up soon shows the guessed ceiling: three degrees up from where it stands.
+    const tiltUp = this.camera.aspect < 1 ? Math.min(tiltLimit, baseTilt + 0.052) : tiltLimit;
+    const [pitch, shownPitch] = settle(baseTilt, this.pitch, -tiltLimit, tiltUp);
     this.yaw = yaw;
     this.pitch = pitch;
     return [shownYaw, shownPitch];
