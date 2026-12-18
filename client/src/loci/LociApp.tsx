@@ -594,7 +594,7 @@ function Science({ onClose }: { onClose: () => void }) {
         <ul>
           <li>Across 13 trials the method helped, with a medium effect, though most trials had a high risk of bias. <a href="https://doi.org/10.1177/1747021821993457" target="_blank" rel="noreferrer">Twomey &amp; Kroneisen, 2021</a></li>
           <li>A virtual place studied briefly worked as well as a familiar real one. <a href="https://doi.org/10.1016/j.actpsy.2012.09.002" target="_blank" rel="noreferrer">Legge et al., 2012</a></li>
-          <li>Six weeks of practice made beginners' brain connections more like memory champions', and their gains held four months later. <a href="https://doi.org/10.1016/j.neuron.2017.02.003" target="_blank" rel="noreferrer">Dresler et al., 2017</a></li>
+          <li>After six weeks of practice, beginners' brain connections shifted toward memory champions', and the closer they came, the better they remembered up to four months later. <a href="https://doi.org/10.1016/j.neuron.2017.02.003" target="_blank" rel="noreferrer">Dresler et al., 2017</a></li>
           <li>Recalling beats rereading after a delay; that is why the pins go blank. <a href="https://doi.org/10.1111/j.1467-9280.2006.01693.x" target="_blank" rel="noreferrer">Roediger &amp; Karpicke, 2006</a></li>
           <li>Spaced sessions beat one long one (<a href="https://doi.org/10.1037/0033-2909.132.3.354" target="_blank" rel="noreferrer">Cepeda et al., 2006</a>), and the best gap grows with how long you need to remember (<a href="https://doi.org/10.1111/j.1467-9280.2008.02209.x" target="_blank" rel="noreferrer">Cepeda et al., 2008</a>).</li>
         </ul>

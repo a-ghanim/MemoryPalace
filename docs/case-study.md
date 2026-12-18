@@ -1,6 +1,6 @@
 # Memory Palace: from drawing the subject to standing in a room
 
-*A case study, 17 December 2026. Written with Claude (AI-assisted). The code was written by Claude Code under Abdou Ghanim's direction; the direction, the calls on what failed, and the turn to real places are his.*
+*A case study, 17 December 2026. Written with Claude (AI-assisted). The code was written by Claude Code under Abdou Ghanim's direction. The calls on what failed and the decision to rebuild on World Labs Atlas are his. The place-first design (your own room, memories pinned along a walk, spaced recall) was proposed by Claude, and he approved it.*
 
 ## The question
 
@@ -10,7 +10,7 @@ Memory Palace started in January 2026 as a 3D app built on Replit: four styles o
 
 ## First try: draw the subject itself
 
-The first idea was bigger: type any topic and walk through it. Kidneys become a building you walk through; a nerve signal becomes a trip from the spine to the finger. Claude (Opus 5.5, through the Claude API) wrote each world as structured parts, zones and trips, and the app drew it.
+The first idea was bigger: type any topic and walk through it. Kidneys become a building you walk through, and a nerve signal becomes a trip from the spine to the finger. Claude (Opus 5.5, through the Claude API) wrote each world as structured parts, zones and trips, and the app drew it.
 
 To keep this honest it was tested the hard way:
 
@@ -33,16 +33,16 @@ The bug was fixed (31 unlit steps to 0, checked by a script over all 20 worlds).
 
 ## The turn: the place is the palace
 
-The method never asked for a picture of the subject. It asks for a place. A room you already know works, and one study found that a virtual place learned in a few minutes worked as well (Legge et al., 2012).
+The method asks for a place you can walk. A room you already know works, and one study found that a virtual place learned in a few minutes worked as well (Legge et al., 2012).
 
 So the app stopped drawing subjects and started using real rooms. World Labs' Atlas makes a Gaussian splat, a photoreal 3D scene, from ordinary photos of a room, and their open-source Spark library draws it in the browser. Abdou made the call: "Let's reimagine Memory Palace with the World Labs Atlas."
 
 ## What it does now
 
-1. **Put in what you need to learn.** Paste notes; Claude splits them into memories (or plain rules do, if the AI is unavailable).
+1. **Put in what you need to learn.** Paste notes, and Claude splits them into memories (or plain rules do, if the AI is unavailable).
 2. **Pin each one to a spot.** Tap the bed, the window, the plant. Claude writes a picture for each spot that ties the thing to the place.
 3. **Walk it once** with the pictures showing.
-4. **Recall it.** The same walk with the pins blank. Type or say what was there; the app checks it and you mark how it went.
+4. **Recall it.** The same walk with the pins blank. Type or say what was there. The app checks it and you mark how it went.
 5. **Come back when it is due.** Misses come back sooner. An exam date caps the gaps.
 
 ![The home screen over the room](case-study/1-home.jpg)
@@ -56,12 +56,12 @@ The starter palace is the twelve cranial nerves. Its facts were compared with Op
 
 ## What the research supports, and what it does not
 
-The app links its sources on a "Why this works" sheet. Each DOI was checked against Crossref; two were wrong and were fixed.
+The app links its sources on a "Why this works" sheet. Each link was checked against Crossref, and two wrong ones were fixed. Each claim was checked against the paper's abstract.
 
 - The method helps, with a medium effect across 13 trials, though most had a high risk of bias (Twomey & Kroneisen, 2021).
-- Six weeks of practice made beginners' brain connections more like memory champions', and their gains held four months later (Dresler et al., 2017).
+- After six weeks of practice, beginners' brain connections shifted toward memory champions', and the closer they came, the better they remembered up to four months later (Dresler et al., 2017).
 - Recalling beats rereading after a delay (Roediger & Karpicke, 2006). That is why the pins go blank.
-- Spaced sessions beat one long one, and the best gap grows with how long you need to remember (Cepeda et al., 2006; 2008).
+- Spaced sessions beat one long one, and the best gap grows with how long you need to remember (Cepeda et al., 2006 and 2008).
 
 The limit is stated too. A large review rated imagery for learning long texts as low value and self-testing and spacing as high (Dunlosky et al., 2013). So recall and spacing do the work here, and the place holds it together. It helps you recall facts in order. It does not replace understanding them. This app has not been tested in a study of its own.
 
