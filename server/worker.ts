@@ -5,7 +5,6 @@ import type { Express } from "express";
 import { createApp } from "./app";
 import { openDatabase } from "./db";
 import { deleteStaleGuests } from "./auth";
-import { connectPlayer } from "./multiplayer";
 
 // The runtime can drop an idle object and build a new one in the same process. The port
 // belongs to the process, so it is bound once here and each new object swaps in its app.
@@ -22,7 +21,7 @@ interface Env {
 
 /**
  * The whole backend: an ordinary Express app next to its own SQLite database.
- * One instance serves everyone, so people visiting a palace together always meet here.
+ * One instance serves everyone.
  */
 export class Server extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
@@ -35,22 +34,7 @@ export class Server extends DurableObject<Env> {
   }
 
   fetch(request: Request) {
-    if (new URL(request.url).pathname === "/ws/multiplayer") return this.openSocket(request);
     return handleAsNodeRequest(PORT, request);
-  }
-
-  private openSocket(request: Request) {
-    if (request.headers.get("Upgrade") !== "websocket") return new Response("Expected a WebSocket", { status: 426 });
-    // Browsers send cookies and an Origin with cross-site sockets, so only accept our own pages.
-    const origin = request.headers.get("Origin");
-    if (origin && new URL(origin).hostname !== new URL(request.url).hostname) return new Response("Forbidden", { status: 403 });
-
-    const { 0: client, 1: server } = new WebSocketPair();
-    if (!connectPlayer(server, request.headers.get("cf-connecting-ip") ?? "local")) {
-      return new Response("Too many connections", { status: 429 });
-    }
-    server.accept();
-    return new Response(null, { status: 101, webSocket: client });
   }
 
   async alarm() {

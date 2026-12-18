@@ -40,14 +40,14 @@ So the app stopped drawing subjects and started using real rooms. World Labs' At
 ## What it does now
 
 1. **Put in what you need to learn.** Paste notes, and Claude splits them into memories (or plain rules do, if the AI is unavailable).
-2. **Pin each one to a spot.** Tap the bed, the window, the plant. Claude writes a picture for each spot that ties the thing to the place.
+2. **Pin each one to a spot.** Tap the sofa, the balcony doors, the plant. Claude writes a picture for each spot that ties the thing to the place.
 3. **Walk it once** with the pictures showing.
 4. **Recall it.** The same walk with the pins blank. Type or say what was there. The app checks it and you mark how it went.
 5. **Come back when it is due.** Misses come back sooner. An exam date caps the gaps.
 
-![The home screen over the room](case-study/1-home.jpg)
-![Walking: stop 9 of the twelve cranial nerves, at the round window](case-study/2-walk.jpg)
-![Recall: the pin is blank and the app asks what is at the door](case-study/3-recall-ask.jpg)
+![The home screen over the sunny flat](case-study/1-home.jpg)
+![Walking: stop 9 of the twelve cranial nerves, at the monstera](case-study/2-walk.jpg)
+![Recall: the pin is blank and the app asks what is at the French press](case-study/3-recall-ask.jpg)
 ![The answer checked, with the four marks](case-study/4-recall-check.jpg)
 
 The starter palace is the twelve cranial nerves. Its facts were compared with OpenStax *Anatomy & Physiology* 2e, section 13.4.
@@ -77,7 +77,7 @@ The limit is stated too. A large review rated imagery for learning long texts as
 - **No room has been made from Abdou's own photos yet.** The steps were tried by hand on 18 December from a single picture: Atlas placed it, imagined eleven views around it and built a draft room in a few minutes, $0.50 for the room plus a step with no published price. The front of the room was sharp; behind the viewer it was softer and invented. That run showed what the app now does: one photo is enough, Atlas's rooms come the right way up, and you arrive where the photo was taken, at eye height.
 - **The default room is AI-made, not a real place.** After many rejected attempts (a Halawa House courtyard, modern versions of it, painted and photographic), Abdou directed a picture of a sunny flat in an old European building, made with OpenAI's image model. Atlas built the room from that one picture on 18 December for $0.50, and the twelve-nerves example was re-pinned to things in it: the French press, the TV, the balcony doors. It is sharp toward the balcony; the wall behind you is Atlas's invention and softer. The app credits it as a room from an AI-generated picture.
 - **Nobody but us has used it.** The checks so far are type checks, a production build, the whole loop in a browser on desktop and phone, and the server's refusals.
-- The 3D part is a 3 MB download, loaded after the page. On a slow phone that wait is real.
+- The 3D part is about 1 MB of code (compressed) and an 8 MB room, loaded after the page. On a slow phone that wait is real.
 - The cost of the two Claude calls per palace has not been measured.
 
 ## What this taught

@@ -1,154 +1,74 @@
 # Memory Palace
 
-A 3D memory palace application that transforms any content into an interactive spatial mnemonic environment. Paste text, and the app builds a navigable 3D palace where each concept is placed as a landmark object you can walk through and review using spaced repetition.
+Put what you need to remember somewhere you can walk. Pin each thing to a spot in a 3D room, walk the room once, then come back and say what is at each spot. What you miss comes back sooner.
 
-<!-- TODO: Add screenshot or demo GIF here -->
-<!-- ![Screenshot](docs/screenshot.png) -->
+![The home screen over the sunny flat](docs/case-study/1-home.jpg)
 
-## Tech Stack
+**[Read the case study](docs/case-study.md)**: why the first version (3D worlds drawn from the subject) was dropped after two 20-topic tests, why the app now uses real rooms, what the research supports, and what is not done.
 
-- **Frontend:** React 18, TypeScript, React Three Fiber (Three.js), Zustand, Tailwind CSS
-- **Backend:** Express 5, Node.js, PostgreSQL, Drizzle ORM
-- **AI:** Anthropic Claude API for intelligent content parsing and mnemonic generation
-- **Real-time:** WebSockets for multiplayer palace exploration
+## How it works
 
-## Features
+1. **Put in what you need to learn.** Paste notes. Claude splits them into memories; plain rules do it if the AI is unavailable.
+2. **Pin each one to a spot** in the room. Claude writes a picture for each spot that ties the thing to the place.
+3. **Walk it once** with the pictures showing.
+4. **Recall it.** The same walk with the pins blank. Type or say what was there, and mark how it went.
+5. **Come back when it is due.** Misses come back sooner, and an exam date caps the gaps.
 
-- **AI-Powered Content Parsing** — Paste any text and Claude breaks it into memorable chunks with mnemonics, keywords, and categories. Falls back to regex-based parsing if no API key is configured.
-- **3D Palace Exploration** — Navigate a fully rendered 3D environment with themed rooms (Mansion, Museum, Garden, Library), each with unique architecture and lighting.
-- **Memory Landmarks** — Content is placed on distinct 3D landmarks (pedestals, treasure chests, statues, bookshelves, thrones, vases, mirrors, globes) for spatial association.
-- **Spaced Repetition (SM-2)** — Built-in review system tracks recall intervals and schedules reviews at optimal times.
-- **Multiple Palace Templates** — Choose from Mansion, Museum, Garden, or Library themes with distinct visual styles.
-- **Layout Algorithms** — Arrange rooms in circular, linear, spiral, grid, or random patterns.
-- **Multiplayer** — Create or join rooms to explore palaces together in real time with WebSocket-synced player positions.
-- **User Authentication** — Register and sign in to save and load your palaces across sessions.
-- **Mini-Map** — 2D overhead view showing room positions, memory nodes, and your current location.
-- **Keyboard Navigation** — Arrow keys or WASD to hop between nodes, number keys to jump to specific items, Enter to expand content.
+The room to try is a sunny flat, with the twelve cranial nerves as an example palace. The site's owner can make more rooms from photos: World Labs Atlas builds a Gaussian splat from one photo or many, and World Labs' open-source Spark library draws it in the browser.
 
-## Demos
+## Stack
 
-- [`demos/plush-octopus.html`](demos/plush-octopus.html) — a self-contained WebGPU toy: a plush octopus simulated as a mass-spring + pressure soft body in compute shaders, with shell-rendered procedural fur and a live tuning/telemetry sidebar. Open the file directly in a WebGPU-capable browser (Chrome/Edge 113+, Safari 26+); no build step or server needed.
+- **Client:** React 18, TypeScript, Vite, Tailwind, Zustand, Three.js with Spark for the rooms.
+- **Server:** an Express app inside one Cloudflare Durable Object, with its own SQLite database (Drizzle). Cloudflare Pages serves the site and passes `/api` to it.
+- **AI:** Claude splits material into memories and writes the pictures. World Labs Atlas builds rooms from photos.
 
-## Getting Started
+## Run it locally
 
-### Prerequisites
-
-- **Node.js** 20+
-- **PostgreSQL** 14+ (running and accessible)
-
-### Installation
+Needs Node.js 20 or later.
 
 ```bash
-# Clone the repository
-git clone https://github.com/a-ghanim/MemoryPalace.git
-cd MemoryPalace
-
-# Install dependencies
 npm install
-
-# Set up environment variables
-cp .env.example .env
-# Edit .env with your database URL and (optionally) Anthropic API key
-
-# Push the database schema
-npm run db:push
-
-# Start the development server
+cp .dev.vars.example .dev.vars   # then fill it in; each setting is explained there
 npm run dev
 ```
 
-The app will be available at `http://localhost:5000`.
+The site opens at http://localhost:5012, and the API runs at http://localhost:8788.
 
-### Production Build
-
-```bash
-npm run build
-npm start
-```
-
-## Environment Variables
-
-| Variable | Required | Description |
-|---|---|---|
-| `DATABASE_URL` | Yes | PostgreSQL connection string (e.g., `postgresql://user:pass@localhost:5432/memory_palace`) |
-| `SESSION_SECRET` | Recommended | Secret for signing session cookies. Auto-generated if not set, but sessions won't persist across server restarts. |
-| `ANTHROPIC_API_KEY` | No | Anthropic API key for AI content parsing. Without it, the app falls back to regex-based content splitting. |
-| `PORT` | No | Server port (defaults to `5000`) |
-
-## Project Structure
-
-```
-client/                   # React frontend (Vite)
-├── index.html
-├── public/               # Static assets (textures, sounds, fonts, 3D models)
-└── src/
-    ├── App.tsx           # Root component with phase routing
-    ├── main.tsx          # Entry point
-    ├── index.css         # Global styles and paper-theme CSS
-    ├── components/
-    │   ├── palace/       # 3D scene components (Three.js / R3F)
-    │   │   ├── SimplePalace.tsx       # Room geometry and environment
-    │   │   ├── MemoryNode.tsx         # Individual landmark objects
-    │   │   ├── MemoryNodes.tsx        # Node collection renderer
-    │   │   ├── KeyboardNavigation.tsx # Guided + free-roam nav
-    │   │   ├── Lights.tsx             # Scene lighting
-    │   │   ├── RemotePlayers.tsx      # Multiplayer avatars
-    │   │   ├── PathVisualization.tsx   # Node connection paths
-    │   │   └── PalaceEnvironment.tsx   # Detailed environment decor
-    │   └── ui/           # 2D overlay components
-    │       ├── ContentInput.tsx       # Content entry + template selection
-    │       ├── ExplorerHUD.tsx        # In-palace HUD overlay
-    │       ├── MiniMap.tsx            # 2D navigation minimap
-    │       ├── ReviewMode.tsx         # Spaced repetition review UI
-    │       ├── MultiplayerPanel.tsx   # Room creation/joining
-    │       └── AuthModal.tsx          # Login/register modal
-    └── lib/
-        ├── utils.ts                   # Utility functions (cn, localStorage)
-        ├── queryClient.ts             # React Query client config
-        ├── hooks/
-        │   ├── useAuth.ts            # Authentication state
-        │   └── useMultiplayer.ts     # WebSocket multiplayer state
-        └── stores/
-            ├── useMemoryPalace.tsx   # Core palace state (Zustand)
-            └── useAudio.tsx          # Sound effects state
-
-server/                   # Express backend
-├── index.ts              # Server entry point
-├── routes.ts             # REST API routes
-├── auth.ts               # Passport.js authentication
-├── claudeParsing.ts      # Anthropic Claude integration
-├── db.ts                 # PostgreSQL connection (Drizzle)
-├── storage.ts            # Database queries (users, palaces)
-├── multiplayer.ts        # WebSocket multiplayer server
-├── static.ts             # Production static file serving
-└── vite.ts               # Vite dev server middleware
-
-shared/                   # Shared between client and server
-└── schema.ts             # Drizzle ORM schema + Zod validators
-```
-
-## Controls
-
-### Guided Mode (default)
-| Key | Action |
+| Setting | Needed for |
 |---|---|
-| Arrow Keys / WASD | Navigate between memory nodes |
-| 1-9 | Jump to specific node |
-| Enter / Space | Expand node content |
-| Escape | Return to overview |
-| H | Toggle HUD visibility |
-| F | Switch to free roam mode |
+| `SESSION_SECRET` | Signing session cookies |
+| `AI_API_KEY` | A Claude API key. Without it, everything but the AI works |
+| `OWNER_USERNAME`, `WLT_API_KEY` | Optional: making rooms from photos. Only the signed-in user with this name can, with this Atlas key |
 
-### Free Roam Mode
-| Key | Action |
-|---|---|
-| WASD | Move freely |
-| Mouse | Look around (click canvas to activate) |
-| Escape | Exit mouse look |
+`npm run check` type-checks the client and the server. `npm run deploy` builds and deploys the API worker and the site.
 
-## Deployment
+## How it is protected
 
-Deployment instructions are pending. The app can be deployed to any platform that supports Node.js and PostgreSQL (Railway, Render, Fly.io, etc.).
+- Palaces live in the browser and are copied to the server, as a guest until you pick a name and password. Thirty each. Nobody else can read or overwrite yours.
+- Only the owner can make a room from photos, so visitors never spend Atlas credit. Anyone else's upload is turned away before it is read.
+- Each visitor has daily allowances for AI, sign-ups, sign-ins and saves, and a burst limit of 90 changes a minute. The demo as a whole stops before a free allowance runs out.
+
+## Project layout
+
+```
+client/src/loci/      the app: rooms (room.ts, Stage.tsx), palaces and recall (store.ts, model.ts),
+                      the example (starters.ts), rooms from photos (places.ts), sync to the server
+client/public/sample/ the sunny flat
+server/               the Durable Object (worker.ts), the Express app (app.ts), sign-in, limits,
+                      palaces (loci.ts), rooms from photos (places.ts), the Claude calls (ai.ts)
+shared/schema.ts      the database tables and the shapes client and server agree on
+harness/              screenshots of the app, and the records of the 20-topic tests (JUDGE.md, RESULT-*.md)
+```
+
+The first version's code, which those tests judged, is in the git history before the commit that removed it.
+
+## Credits
+
+The sunny flat was built by World Labs Atlas from a picture made with OpenAI's image model (AI-generated). Spark, by World Labs, draws the rooms. The app was written with Claude Code under Abdou Ghanim's direction; the case study says who decided what.
+
+## Demos
+
+- [`demos/plush-octopus.html`](demos/plush-octopus.html): a self-contained WebGPU toy, a plush octopus simulated as a mass-spring and pressure soft body in compute shaders, with procedural fur and a live tuning sidebar. Open it directly in a WebGPU-capable browser (Chrome or Edge 113+, Safari 26+).
 
 ## License
 

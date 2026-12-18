@@ -3,7 +3,6 @@ import { index, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import type { SessionData } from "express-session";
 import { z } from "zod";
 import { createdAt, id, int, json, timestamp } from "./columns";
-import type { World } from "./world";
 
 // A user starts as a guest (no username) the first time they save. Choosing a username
 // and password keeps the same row, so nothing they saved is lost.
@@ -48,7 +47,10 @@ export const nodeSchema = z.object({
     .optional(),
 });
 
-/** Everything that makes up a palace, whether it is being saved or shared with a room. */
+/**
+ * The first version's palaces (themed 3D rooms). Nothing reads or writes them any more; the table
+ * stays so a database that has some keeps them. Palaces today are the loci palaces below.
+ */
 export const palaceSchema = z.object({
   name: z.string().trim().min(1).max(80),
   template: z.enum(["mansion", "museum", "garden", "library"]),
@@ -153,10 +155,10 @@ export const places = sqliteTable(
 );
 export type PlaceRow = typeof places.$inferSelect;
 
-/** Worlds already made, by topic, so the same topic is only written once. */
+/** The first version's worlds, by topic. Nothing reads or writes them any more; kept like the palaces above. */
 export const worlds = sqliteTable("worlds", {
   topic: text("topic").primaryKey(),
-  world: json<World>("world").notNull(),
+  world: json<unknown>("world").notNull(),
   createdAt: createdAt("created_at").notNull(),
 });
 

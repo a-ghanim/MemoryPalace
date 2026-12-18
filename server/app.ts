@@ -3,7 +3,6 @@ import { setupAuth } from "./auth";
 import { slowDown, spend } from "./limits";
 import { registerLoci } from "./loci";
 import { registerPlaces } from "./places";
-import { registerRoutes } from "./routes";
 
 export function createApp() {
   const app = express();
@@ -31,7 +30,6 @@ export function createApp() {
   setupAuth(app);
   registerLoci(app);
   registerPlaces(app);
-  registerRoutes(app);
 
   app.use("/api", (_req, res) => {
     res.status(404).json({ error: "Not found" });

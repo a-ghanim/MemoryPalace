@@ -10,7 +10,6 @@ import { db } from "./db";
  * "Visitor" is an IP address, so people on one campus network share these numbers.
  */
 const DAILY = {
-  world: { visitor: 8, everyone: 30 },
   parse: { visitor: 10, everyone: 40 },
   guest: { visitor: 30, everyone: 300 },
   login: { visitor: 30, everyone: 1000 },
@@ -24,10 +23,6 @@ export class LimitReached extends Error {
 }
 
 const MESSAGES: Record<Allowance, [visitor: string, everyone: string]> = {
-  world: [
-    "You've made today's share of new worlds. The ones already made stay open.",
-    "The demo has made all its new worlds for today. The ones already made stay open.",
-  ],
   parse: [
     "You've used today's AI memory tricks, so this palace uses your text as it is.",
     "The demo has used up today's AI memory tricks, so this palace uses your text as it is.",

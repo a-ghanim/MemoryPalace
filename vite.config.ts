@@ -22,7 +22,6 @@ export default defineConfig({
   server: {
     proxy: {
       "/api": "http://localhost:8788",
-      "/ws": { target: "ws://localhost:8788", ws: true },
     },
   },
 });
