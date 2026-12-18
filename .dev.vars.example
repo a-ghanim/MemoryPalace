@@ -5,3 +5,8 @@ SESSION_SECRET=replace-with-a-long-random-string
 
 # A Claude API key, from https://platform.claude.com. Without it, everything but the AI works.
 AI_API_KEY=
+
+# Making places from photos (optional). Only the signed-in user named here can make them, with
+# this World Labs Atlas key, from https://atlas.worldlabs.ai/developers. Everyone can walk them.
+OWNER_USERNAME=
+WLT_API_KEY=

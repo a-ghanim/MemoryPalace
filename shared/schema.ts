@@ -79,6 +79,78 @@ export const palaces = sqliteTable(
   (table) => [index("palaces_user").on(table.userId)],
 );
 
+const vec = z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]);
+const short = (max: number) => z.string().max(max);
+
+/** A palace in a real place: memories pinned along a walk. Mirrors client/src/loci/model.ts. */
+export const walkSchema = z.object({
+  id: z.string().regex(/^[a-z0-9]{6,24}$/),
+  name: short(80),
+  place: short(40),
+  by: z.number().int().nullable(),
+  createdAt: z.number().int(),
+  updatedAt: z.number().int(),
+  memories: z
+    .array(
+      z.object({
+        id: z.string().regex(/^[a-z0-9]{6,24}$/),
+        answer: short(160),
+        fact: short(400),
+        image: short(300),
+        spot: short(60),
+        at: vec.nullable(),
+        from: vec.nullable(),
+        review: z.object({
+          due: z.number(),
+          interval: z.number().min(0).max(36500),
+          ease: z.number().min(1).max(5),
+          streak: z.number().int().min(0),
+          last: z.number().nullable(),
+        }),
+      }),
+    )
+    .max(40),
+});
+export type WalkData = z.infer<typeof walkSchema>;
+
+export const walks = sqliteTable(
+  "walks",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    data: json<WalkData>("data").notNull(),
+    updatedAt: createdAt("updated_at").notNull(),
+  },
+  (table) => [index("walks_user").on(table.userId)],
+);
+
+/**
+ * Places made from the owner's photos by World Labs Atlas. Atlas keeps the splat; this keeps the
+ * id of its file and where the making of it has got to.
+ */
+export const places = sqliteTable(
+  "places",
+  {
+    id: id(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    /** posing → building → ready, or failed. */
+    state: text("state").$type<"posing" | "building" | "ready" | "failed">().notNull(),
+    /** "draft" ($0.50, about 30 seconds) or "full" ($5, about 20 minutes), at Atlas's prices. */
+    quality: text("quality").$type<"draft" | "full">().notNull(),
+    operation: text("operation"),
+    splat: text("splat"),
+    error: text("error"),
+    createdAt: createdAt("created_at").notNull(),
+  },
+  (table) => [index("places_user").on(table.userId)],
+);
+export type PlaceRow = typeof places.$inferSelect;
+
 /** Worlds already made, by topic, so the same topic is only written once. */
 export const worlds = sqliteTable("worlds", {
   topic: text("topic").primaryKey(),

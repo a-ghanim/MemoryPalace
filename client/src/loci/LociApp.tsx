@@ -1,0 +1,606 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { check, isDue, placed, splitPlainly, type Mark, type Memory, type Palace, type Vec } from "./model";
+import { allPlaces, placeOf, SAMPLE, shrink, useMadePlaces, type MadePlace } from "./places";
+import { Stage, type Pin, type StageHandle } from "./Stage";
+import { standFor } from "./starters";
+import { useOpenPalace, usePalaces } from "./store";
+import { afterSignIn, startSync } from "./sync";
+import { useAuth } from "@/lib/hooks/useAuth";
+import "@fontsource/schibsted-grotesk/400.css";
+import "@fontsource/schibsted-grotesk/500.css";
+import "@fontsource/schibsted-grotesk/700.css";
+import "./loci.css";
+
+const DAY = 86_400_000;
+const when = (due: number) => {
+  const days = Math.round((due - Date.now()) / DAY);
+  return days <= 0 ? "now" : days === 1 ? "tomorrow" : `in ${days} days`;
+};
+
+export default function LociApp() {
+  const screen = usePalaces((s) => s.screen);
+  const palace = useOpenPalace();
+  const stop = usePalaces((s) => s.stop);
+  const session = usePalaces((s) => s.session);
+  const made = useMadePlaces((s) => s.made);
+  const place = placeOf(palace?.place ?? SAMPLE.id, made);
+  const stage = useRef<StageHandle>(null);
+  const [science, setScience] = useState(false);
+  const [account, setAccount] = useState(false);
+  useEffect(startSync, []);
+  useEffect(() => void useMadePlaces.getState().load(), []);
+  const [places, setPlaces] = useState(false);
+
+  const ready = palace ? placed(palace) : [];
+  const asking = screen === "recall" && palace && session ? palace.memories.find((m) => m.id === session.queue[0]) ?? null : null;
+
+  // Stand where the current stop is seen from.
+  useEffect(() => {
+    const target = screen === "walk" ? ready[stop] : screen === "recall" ? asking : null;
+    if (target?.at && target.from) stage.current?.go(target.from, target.at, false, true);
+    else if (screen === "home" || screen === "make") stage.current?.go(place.door.from, place.door.to);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [screen, stop, asking?.id, palace?.id]);
+
+  const pins: Pin[] = useMemo(() => {
+    if (!palace || screen === "home" || screen === "make") return [];
+    return ready.map((memory, i) => {
+      const n = palace.memories.indexOf(memory) + 1;
+      if (screen === "walk") {
+        const here = i === stop;
+        return {
+          id: memory.id, at: memory.at!, className: here ? "is-here" : "is-shown",
+          children: <span className="dot">{n}</span>,
+        };
+      }
+      if (screen === "recall") {
+        const recalled = !session?.queue.includes(memory.id);
+        return {
+          id: memory.id, at: memory.at!, className: memory.id === asking?.id ? "is-asking" : recalled ? "is-recalled" : "is-blank",
+          children: <span className="dot">{memory.id === asking?.id ? "?" : n}</span>,
+        };
+      }
+      return { id: memory.id, at: memory.at!, className: "is-shown", children: <><span className="dot">{n}</span><div className="tag">{memory.answer}</div></> };
+    });
+  }, [palace, screen, stop, session, asking?.id, ready]);
+
+  return (
+    <div className="loci">
+      <Stage ref={stage} url={place.url} pins={pins} start={place.door} onTap={screen === "place" ? (at) => placing.current?.(at) : undefined} />
+      <Bar palace={palace} screen={screen} />
+      {screen === "home" && <Home onScience={() => setScience(true)} onAccount={() => setAccount(true)} onPlaces={() => setPlaces(true)} />}
+      {screen === "make" && <Make />}
+      {screen === "place" && palace && <Place palace={palace} stage={stage} />}
+      {screen === "walk" && palace && <Walk palace={palace} ready={ready} />}
+      {screen === "recall" && palace && asking && <Recall key={asking.id + session!.queue.length} palace={palace} memory={asking} />}
+      {screen === "done" && palace && session && <Done palace={palace} got={session.got} missed={session.missed} />}
+      {science && <Science onClose={() => setScience(false)} />}
+      {account && <Account onClose={() => setAccount(false)} />}
+      {places && <Places onClose={() => setPlaces(false)} />}
+      <div className="credit">{place.credit}</div>
+    </div>
+  );
+}
+
+/** Set by the Place screen: what happens when the room is tapped. */
+const placing: { current: ((at: Vec) => void) | null } = { current: null };
+
+function Bar({ palace, screen }: { palace: Palace | null; screen: string }) {
+  const home = usePalaces((s) => s.home);
+  const mode = { walk: "Walk", recall: "Recall", place: "Place", done: "Recall", make: "New palace", home: "" }[screen];
+  return (
+    <header className="bar">
+      <button className="bar-title" onClick={home} aria-label="Memory Palace, home">
+        <span className="mark" aria-hidden="true" />
+        <span>{palace && screen !== "home" ? palace.name : "Memory Palace"}</span>
+      </button>
+      {palace && screen !== "home" && <div className="bar-place">{placeOf(palace.place).name} · {palace.memories.length} memories</div>}
+      {mode && <div className="bar-mode">{mode}</div>}
+    </header>
+  );
+}
+
+function Home({ onScience, onAccount, onPlaces }: { onScience: () => void; onAccount: () => void; onPlaces: () => void }) {
+  const canMake = useMadePlaces((s) => s.canMake);
+  const { palaces, open, addStarter, remove } = usePalaces();
+  const user = useAuth((s) => s.user);
+  const make = () => usePalaces.setState({ screen: "make", openId: null });
+  return (
+    <section className="panel home">
+      <h1 className="home-title">Put what you need to remember somewhere you can walk.</h1>
+      <p className="home-lede">
+        Pin each thing to a spot in a room, walk it once, then come back and say what is at each spot. What you miss comes back
+        sooner. <button className="link" onClick={onScience}>Why this works</button>
+      </p>
+      {palaces.length > 0 && (
+        <ul className="list" aria-label="Your palaces">
+          {palaces.map((palace) => {
+            const ready = placed(palace);
+            const due = ready.filter((m) => isDue(m)).length;
+            const unplaced = palace.memories.length - ready.length;
+            return (
+              <li key={palace.id} className="row">
+                <div className="row-main">
+                  <div className="row-name">{palace.name}</div>
+                  <div className="row-meta">
+                    {unplaced ? `${unplaced} still to place` : due ? `${due} due now` : `Next ${when(Math.min(...ready.map((m) => m.review.due)))}`}
+                  </div>
+                </div>
+                <button
+                  className="btn is-icon"
+                  aria-label={`Delete ${palace.name}`}
+                  title="Delete"
+                  onClick={() => confirm(`Delete "${palace.name}"? This can't be undone.`) && remove(palace.id)}
+                >
+                  ×
+                </button>
+                {unplaced ? (
+                  <button className="btn is-quiet" onClick={() => open(palace.id, "place")}>Place</button>
+                ) : (
+                  <>
+                    <button className="btn is-quiet" onClick={() => open(palace.id, "walk")}>Walk</button>
+                    <button className="btn is-ask" onClick={() => { open(palace.id, "walk"); usePalaces.getState().startRecall(); }}>Recall</button>
+                  </>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <div className="home-actions">
+        <button className="btn is-go" onClick={make}>Make a palace</button>
+        {!palaces.some((p) => p.name === "The twelve cranial nerves") && (
+          <button className="btn is-quiet" onClick={() => open(addStarter(), "walk")}>Try: the twelve cranial nerves</button>
+        )}
+        {canMake && <button className="btn is-quiet" onClick={onPlaces}>Your places</button>}
+      </div>
+      {palaces.length > 0 && (
+        <p className="home-foot">
+          {user?.username ? (
+            <>Saved to <strong>{user.username}</strong>. <button className="link" onClick={() => void useAuth.getState().logout()}>Sign out</button></>
+          ) : (
+            <>Saved in this browser. <button className="link" onClick={onAccount}>Keep them on every device</button></>
+          )}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function Make() {
+  const create = usePalaces((s) => s.create);
+  const open = usePalaces((s) => s.open);
+  const [name, setName] = useState("");
+  const [text, setText] = useState("");
+  const [by, setBy] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
+  const made = useMadePlaces((s) => s.made);
+  const choices = allPlaces(made);
+  const [where, setWhere] = useState(choices[choices.length - 1].id);
+
+  const go = async () => {
+    setBusy(true);
+    setNote("");
+    let memories = splitPlainly(text);
+    let title = name.trim();
+    try {
+      const reply = await fetch("/api/loci/split", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ content: text }) });
+      const body = await reply.json();
+      if (reply.ok && Array.isArray(body.memories) && body.memories.length) {
+        memories = body.memories;
+        title ||= body.name;
+      } else if (body.error) setNote(body.error);
+    } catch {
+      setNote("The AI didn't answer, so each line is one memory.");
+    }
+    setBusy(false);
+    if (!memories.length) return setNote("Nothing to remember there yet.");
+    const id = create(title || "My palace", memories.slice(0, 40), by ? new Date(by).getTime() : null, where);
+    open(id, "place");
+  };
+
+  return (
+    <section className="panel make">
+      <h1 className="panel-title">What do you need to remember?</h1>
+      <p className="panel-help">Paste notes, a list, or "term: meaning" pairs. Each becomes one memory, up to 40.</p>
+      <label className="field">
+        <span>Name</span>
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Optional: the AI names it from your notes" maxLength={80} />
+      </label>
+      <label className="field">
+        <span>Notes</span>
+        <textarea value={text} onChange={(e) => setText(e.target.value)} rows={9} maxLength={8000} placeholder={"Mitochondria: make ATP\nRibosome: builds proteins\n…"} />
+      </label>
+      {choices.length > 1 && (
+        <label className="field">
+          <span>Where</span>
+          <select value={where} onChange={(e) => setWhere(e.target.value)}>
+            {choices.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        </label>
+      )}
+      <label className="field is-short">
+        <span>Need it by</span>
+        <input type="date" value={by} onChange={(e) => setBy(e.target.value)} />
+      </label>
+      {note && <p className="note" role="status">{note}</p>}
+      <div className="panel-actions">
+        <button className="btn is-quiet" onClick={() => usePalaces.getState().home()}>Back</button>
+        <button className="btn is-go" disabled={!text.trim() || busy} onClick={go}>{busy ? "Splitting…" : "Split into memories"}</button>
+      </div>
+    </section>
+  );
+}
+
+function Place({ palace, stage }: { palace: Palace; stage: React.RefObject<StageHandle | null> }) {
+  const update = usePalaces((s) => s.update);
+  const open = usePalaces((s) => s.open);
+  const next = palace.memories.find((m) => !m.at);
+  const [naming, setNaming] = useState<{ id: string; spot: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
+  const place = placeOf(palace.place);
+
+  placing.current = (at) => {
+    if (!next || naming) return;
+    const view = stage.current?.view();
+    const from = view ? ([view.from[0], place.door.from[1], view.from[2]] as Vec) : standFor(at, place.door.from, place.reach);
+    update(palace.id, (p) => ({ ...p, memories: p.memories.map((m) => (m.id === next.id ? { ...m, at, from } : m)) }));
+    setNaming({ id: next.id, spot: "" });
+  };
+  useEffect(() => () => void (placing.current = null), []);
+
+  const saveSpot = () => {
+    if (!naming) return;
+    update(palace.id, (p) => ({ ...p, memories: p.memories.map((m) => (m.id === naming.id ? { ...m, spot: naming.spot.trim() || "this spot" } : m)) }));
+    setNaming(null);
+  };
+  const undo = (memory: Memory) => update(palace.id, (p) => ({ ...p, memories: p.memories.map((m) => (m.id === memory.id ? { ...m, at: null, from: null, spot: "" } : m)) }));
+
+  const pictures = async () => {
+    setBusy(true);
+    setNote("");
+    try {
+      const reply = await fetch("/api/loci/pictures", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ memories: palace.memories.map(({ answer, fact, spot }) => ({ answer, fact, spot })) }),
+      });
+      const body = await reply.json();
+      if (reply.ok && Array.isArray(body.images)) {
+        update(palace.id, (p) => ({ ...p, memories: p.memories.map((m, i) => ({ ...m, image: body.images[i] || m.image })) }));
+        open(palace.id, "walk");
+      } else setNote(body.error ?? "The AI didn't answer. You can walk it without pictures, or write your own.");
+    } catch {
+      setNote("The AI didn't answer. You can walk it without pictures, or write your own.");
+    }
+    setBusy(false);
+  };
+
+  return (
+    <section className="panel place">
+      {next && !naming && (
+        <div className="prompt">
+          <div className="prompt-step">Memory {palace.memories.indexOf(next) + 1} of {palace.memories.length}</div>
+          <h1 className="prompt-q">Tap the spot for <em>{next.answer}</em></h1>
+          <p className="panel-help">Drag to look around. Go round the room in one direction, so the order stays easy.</p>
+        </div>
+      )}
+      {naming && (
+        <form className="prompt" onSubmit={(e) => { e.preventDefault(); saveSpot(); }}>
+          <label className="field">
+            <span>What is at this spot?</span>
+            <input autoFocus value={naming.spot} onChange={(e) => setNaming({ ...naming, spot: e.target.value })} placeholder="the window, the lamp…" maxLength={60} />
+          </label>
+          <div className="panel-actions">
+            <button type="button" className="btn is-quiet" onClick={() => { const m = palace.memories.find((x) => x.id === naming.id); if (m) undo(m); setNaming(null); }}>Move it</button>
+            <button className="btn is-go">Keep</button>
+          </div>
+        </form>
+      )}
+      {!next && !naming && (
+        <div className="prompt">
+          <h1 className="prompt-q">All {palace.memories.length} are placed.</h1>
+          <p className="panel-help">A strange picture at each spot is what makes it stick. The AI can write one for each, and you can change any of them.</p>
+          {note && <p className="note" role="status">{note}</p>}
+          <div className="panel-actions">
+            <button className="btn is-quiet" onClick={() => open(palace.id, "walk")}>Walk without</button>
+            <button className="btn is-go" disabled={busy} onClick={pictures}>{busy ? "Writing…" : "Write the pictures"}</button>
+          </div>
+        </div>
+      )}
+      <ol className="placed">
+        {palace.memories.map((m, i) => (
+          <li key={m.id} className={m.at ? "is-done" : m === next ? "is-next" : ""}>
+            <span className="placed-n">{i + 1}</span>
+            <span className="placed-a">{m.answer}</span>
+            {m.spot && <span className="placed-s">{m.spot}</span>}
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function Walk({ palace, ready }: { palace: Palace; ready: Memory[] }) {
+  const stop = usePalaces((s) => s.stop);
+  const setStop = usePalaces((s) => s.setStop);
+  const startRecall = usePalaces((s) => s.startRecall);
+  const update = usePalaces((s) => s.update);
+  const [editing, setEditing] = useState(false);
+  const memory = ready[stop];
+  const last = stop === ready.length - 1;
+
+  useEffect(() => {
+    const key = (event: KeyboardEvent) => {
+      if ((event.target as HTMLElement).closest("input, textarea")) return;
+      if (event.key === "ArrowRight") setStop(Math.min(ready.length - 1, stop + 1));
+      if (event.key === "ArrowLeft") setStop(Math.max(0, stop - 1));
+    };
+    addEventListener("keydown", key);
+    return () => removeEventListener("keydown", key);
+  }, [stop, ready.length, setStop]);
+  useEffect(() => setEditing(false), [stop]);
+
+  if (!memory) return null;
+  const change = (field: "answer" | "fact" | "image" | "spot", value: string) =>
+    update(palace.id, (p) => ({ ...p, memories: p.memories.map((m) => (m.id === memory.id ? { ...m, [field]: value } : m)) }));
+  return (
+    <>
+      <section className="panel card-panel" aria-live="polite">
+        <div className="card-top">
+          <div className="ask-where">Stop {stop + 1} of {ready.length} · {memory.spot}</div>
+          <button className="link is-small" onClick={() => setEditing(!editing)}>{editing ? "Done" : "Edit"}</button>
+        </div>
+        {editing ? (
+          <div className="edit">
+            <label className="field"><span>At</span><input value={memory.spot} maxLength={60} onChange={(e) => change("spot", e.target.value)} /></label>
+            <label className="field"><span>What to say</span><input value={memory.answer} maxLength={160} onChange={(e) => change("answer", e.target.value)} /></label>
+            <label className="field"><span>What it means</span><textarea rows={2} value={memory.fact} maxLength={400} onChange={(e) => change("fact", e.target.value)} /></label>
+            <label className="field"><span>The picture</span><textarea rows={3} value={memory.image} maxLength={300} placeholder="Something odd happening at this spot" onChange={(e) => change("image", e.target.value)} /></label>
+          </div>
+        ) : (
+          <>
+            <h1 className="walk-answer">{memory.answer}</h1>
+            {memory.fact && <p className="walk-fact">{memory.fact}</p>}
+            {memory.image && <p className="walk-image">{memory.image}</p>}
+          </>
+        )}
+        <div className="panel-actions">
+          <button className="btn is-quiet" disabled={stop === 0} onClick={() => setStop(stop - 1)} aria-label="Previous stop">←</button>
+          {last ? (
+            <button className="btn is-ask" onClick={() => startRecall(true)}>Now recall it</button>
+          ) : (
+            <button className="btn is-go" onClick={() => setStop(stop + 1)}>Next stop →</button>
+          )}
+        </div>
+      </section>
+      <Steps palace={palace} ready={ready} current={stop} onPick={setStop} />
+    </>
+  );
+}
+
+function Steps({ palace, ready, current, recalled, onPick }: { palace: Palace; ready: Memory[]; current: number; recalled?: Set<string>; onPick?: (i: number) => void }) {
+  return (
+    <nav className="walk" aria-label="Stops">
+      {ready.map((m, i) => {
+        const className = `step ${i === current ? "is-here" : recalled?.has(m.id) ? "is-recalled" : ""}`;
+        const n = palace.memories.indexOf(m) + 1;
+        return onPick ? (
+          <button key={m.id} className={className} title={m.spot} aria-label={`Stop ${n}: ${m.spot}`} aria-current={i === current} onClick={() => onPick(i)}>{n}</button>
+        ) : (
+          <span key={m.id} className={className} title={m.spot}>{n}</span>
+        );
+      })}
+    </nav>
+  );
+}
+
+function Recall({ palace, memory }: { palace: Palace; memory: Memory }) {
+  const mark = usePalaces((s) => s.mark);
+  const session = usePalaces((s) => s.session)!;
+  const [typed, setTyped] = useState("");
+  const [shown, setShown] = useState(false);
+  const ready = placed(palace);
+  const verdict = shown ? check(typed, memory.answer) : null;
+  const recalled = new Set(ready.filter((m) => !session.queue.includes(m.id)).map((m) => m.id));
+  const choose = (m: Mark) => mark(memory.id, m);
+
+  const input = useRef<HTMLInputElement>(null);
+  const suggested = useRef<HTMLButtonElement>(null);
+  // A new stop: type straight away. Shown: Enter takes the suggested mark, which has focus.
+  useEffect(() => {
+    const t = setTimeout(() => (shown ? suggested.current : input.current)?.focus(), 30);
+    return () => clearTimeout(t);
+  }, [shown]);
+  useEffect(() => {
+    if (!shown) return;
+    const key = (event: KeyboardEvent) => {
+      if (event.repeat) return;
+      const mark = ({ "1": "again", "2": "hard", "3": "good", "4": "easy" } as const)[event.key as "1"];
+      if (mark) choose(mark);
+    };
+    addEventListener("keydown", key);
+    return () => removeEventListener("keydown", key);
+  });
+
+  return (
+    <>
+      <section className="panel ask">
+        <div className="ask-where">{recalled.size} of {ready.length} recalled · {memory.spot}</div>
+        <h1 className="ask-q">What is at {memory.spot}?</h1>
+        <form onSubmit={(e) => { e.preventDefault(); setShown(true); }}>
+          <input ref={input} className="ask-typed" value={typed} onChange={(e) => setTyped(e.target.value)} readOnly={shown} placeholder="Say it, or type it" aria-label="Your answer" />
+          {!shown && (
+            <div className="panel-actions">
+              <button className="btn is-go">Show me</button>
+            </div>
+          )}
+        </form>
+        {shown && (
+          <div className="ask-reveal">
+            {verdict !== null && <div className={`verdict ${verdict ? "is-yes" : "is-no"}`}>{verdict ? "That matches." : typed ? "That doesn't match." : ""}</div>}
+            <div className="ask-answer">{memory.answer}</div>
+            {memory.fact && <div className="ask-fact">{memory.fact}</div>}
+            {memory.image && <div className="ask-image">{memory.image}</div>}
+            <div className="marks" role="group" aria-label="How did it go? Keys 1 to 4">
+              <button ref={verdict === false ? suggested : undefined} className="btn is-miss" onClick={() => choose("again")}>Missed<small>again now</small></button>
+              <button className="btn is-quiet" onClick={() => choose("hard")}>Hard<small>{when(Date.now() + DAY)}</small></button>
+              <button ref={verdict === false ? undefined : suggested} className={`btn ${verdict === false ? "is-quiet" : "is-got"}`} onClick={() => choose("good")}>Got it<small>later</small></button>
+              <button className="btn is-quiet" onClick={() => choose("easy")}>Easy<small>much later</small></button>
+            </div>
+          </div>
+        )}
+      </section>
+      <Steps palace={palace} ready={ready} current={ready.indexOf(memory)} recalled={recalled} />
+    </>
+  );
+}
+
+function Done({ palace, got, missed }: { palace: Palace; got: number; missed: number }) {
+  const ready = placed(palace);
+  const next = Math.min(...ready.map((m) => m.review.due));
+  const { home, open } = usePalaces.getState();
+  return (
+    <section className="panel ask">
+      <div className="ask-where">Done</div>
+      <h1 className="ask-q">{got} recalled{missed ? `, ${missed} missed on the way` : ""}.</h1>
+      <p className="panel-help">The next review is {when(next)}{palace.by ? `, planned to finish before ${new Date(palace.by).toLocaleDateString()}` : ""}. Come back then; that gap is what makes it last.</p>
+      <div className="panel-actions">
+        <button className="btn is-quiet" onClick={() => open(palace.id, "walk")}>Walk it again</button>
+        <button className="btn is-go" onClick={home}>Done</button>
+      </div>
+    </section>
+  );
+}
+
+function Places({ onClose }: { onClose: () => void }) {
+  const { made, load } = useMadePlaces();
+  const [name, setName] = useState("");
+  const [quality, setQuality] = useState<"draft" | "full">("draft");
+  const [files, setFiles] = useState<File[]>([]);
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const waiting = made.some((m) => m.state === "posing" || m.state === "building");
+
+  // While Atlas works, ask now and then; each ask moves it on.
+  useEffect(() => {
+    if (!waiting) return;
+    const t = setInterval(async () => {
+      for (const m of useMadePlaces.getState().made.filter((p) => p.state === "posing" || p.state === "building")) {
+        await fetch(`/api/places/${m.id}`).catch(() => null);
+      }
+      await load();
+    }, 10_000);
+    return () => clearInterval(t);
+  }, [waiting, load]);
+
+  const send = async () => {
+    setError("");
+    try {
+      setBusy("Shrinking photos…");
+      const shrunk = [];
+      for (const file of files.slice(0, quality === "draft" ? 32 : 64)) shrunk.push(await shrink(file));
+      setBusy("Sending to World Labs…");
+      const portrait = shrunk.filter((s) => s.portrait).length > shrunk.length / 2;
+      const reply = await fetch("/api/places", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name: name.trim() || "My room", quality, portrait, images: shrunk.map((s) => s.data) }),
+      });
+      const body = await reply.json().catch(() => ({}));
+      if (!reply.ok) throw new Error(body.error ?? "That didn't go through.");
+      setFiles([]);
+      setName("");
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+    setBusy("");
+  };
+
+  const status = (m: MadePlace) =>
+    m.state === "ready" ? "Ready to use" : m.state === "failed" ? m.error ?? "Failed" : m.state === "posing" ? "Placing your photos…" : m.quality === "full" ? "Building the room, about 20 minutes…" : "Building the room…";
+
+  return (
+    <div className="sheet" role="dialog" aria-modal="true" aria-labelledby="places-title" onClick={onClose}>
+      <div className="sheet-body is-narrow" onClick={(e) => e.stopPropagation()}>
+        <h1 id="places-title">Your places</h1>
+        <p className="panel-help">Walk slowly round a room you know and take 15 to 30 photos, each overlapping the last. World Labs Atlas turns them into a room you can stand in. Everyone who visits this site can walk the rooms you make.</p>
+        {made.length > 0 && (
+          <ul className="list">
+            {made.map((m) => (
+              <li key={m.id} className="row"><div className="row-main"><div className="row-name">{m.name}</div><div className="row-meta">{status(m)}{m.note ? ` · ${m.note}` : ""}</div></div></li>
+            ))}
+          </ul>
+        )}
+        <label className="field"><span>Name</span><input value={name} onChange={(e) => setName(e.target.value)} placeholder="My kitchen" maxLength={60} /></label>
+        <label className="field"><span>Photos</span><input type="file" accept="image/jpeg,image/png,image/heic,image/*" multiple onChange={(e) => setFiles([...(e.target.files ?? [])])} /></label>
+        <fieldset className="choice">
+          <legend>Quality</legend>
+          <label><input type="radio" checked={quality === "draft"} onChange={() => setQuality("draft")} /> Draft: about 30 seconds, $0.50</label>
+          <label><input type="radio" checked={quality === "full"} onChange={() => setQuality("full")} /> Full: about 20 minutes, $5</label>
+        </fieldset>
+        <p className="panel-help is-small">Prices are World Labs', charged to your Atlas account. Your photos go to World Labs and stay in your Atlas project until you delete them there.</p>
+        {error && <p className="note" role="alert">{error}</p>}
+        <div className="panel-actions">
+          <button className="btn is-quiet" onClick={onClose}>Close</button>
+          <button className="btn is-go" disabled={files.length < 2 || Boolean(busy)} onClick={send}>{busy || `Make it from ${files.length} photos`}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Account({ onClose }: { onClose: () => void }) {
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const go = async (how: "login" | "register") => {
+    setBusy(true);
+    setError("");
+    try {
+      await useAuth.getState()[how](username.trim(), password);
+      await afterSignIn();
+      onClose();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+    setBusy(false);
+  };
+  return (
+    <div className="sheet" role="dialog" aria-modal="true" aria-labelledby="account-title" onClick={onClose}>
+      <form className="sheet-body is-narrow" onClick={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); void go("register"); }}>
+        <h1 id="account-title">Keep your palaces on every device</h1>
+        <p className="panel-help">Pick a name and a password. No email needed. Your palaces in this browser come with you.</p>
+        <label className="field"><span>Name</span><input autoFocus autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} minLength={3} maxLength={32} required /></label>
+        <label className="field"><span>Password</span><input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} maxLength={100} required /></label>
+        {error && <p className="note" role="alert">{error}</p>}
+        <div className="panel-actions">
+          <button type="button" className="btn is-quiet" disabled={busy} onClick={() => void go("login")}>I have one: sign in</button>
+          <button className="btn is-go" disabled={busy}>Make it</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function Science({ onClose }: { onClose: () => void }) {
+  return (
+    <div className="sheet" role="dialog" aria-modal="true" aria-labelledby="science-title" onClick={onClose}>
+      <article className="sheet-body" onClick={(e) => e.stopPropagation()}>
+        <h1 id="science-title">Why this works, and where it doesn't</h1>
+        <p>The method of loci pins things to places you walk in order. People trained in it recall more, and recall it in order.</p>
+        <ul>
+          <li>Across 13 trials the method helped, with a medium effect, though most trials had a high risk of bias. <a href="https://doi.org/10.1177/1747021821993457" target="_blank" rel="noreferrer">Twomey &amp; Kroneisen, 2021</a></li>
+          <li>A virtual place studied briefly worked as well as a familiar real one. <a href="https://doi.org/10.1016/j.actpsy.2012.09.002" target="_blank" rel="noreferrer">Legge et al., 2012</a></li>
+          <li>Six weeks of practice made beginners' brain connections more like memory champions', and their gains held four months later. <a href="https://doi.org/10.1016/j.neuron.2017.02.003" target="_blank" rel="noreferrer">Dresler et al., 2017</a></li>
+          <li>Recalling beats rereading after a delay; that is why the pins go blank. <a href="https://doi.org/10.1111/j.1467-9280.2006.01693.x" target="_blank" rel="noreferrer">Roediger &amp; Karpicke, 2006</a></li>
+          <li>Spaced sessions beat one long one (<a href="https://doi.org/10.1037/0033-2909.132.3.354" target="_blank" rel="noreferrer">Cepeda et al., 2006</a>), and the best gap grows with how long you need to remember (<a href="https://doi.org/10.1111/j.1467-9280.2008.02209.x" target="_blank" rel="noreferrer">Cepeda et al., 2008</a>).</li>
+        </ul>
+        <p><strong>Where it doesn't:</strong> it helps you recall facts and their order. It does not replace understanding them. A review of study methods rated imagery for long texts low and self-testing and spacing high (<a href="https://doi.org/10.1177/1529100612453266" target="_blank" rel="noreferrer">Dunlosky et al., 2013</a>), so recall and spacing do the work here and the place holds it together. This app has not been tested in a study of its own.</p>
+        <button className="btn is-go" onClick={onClose}>Close</button>
+      </article>
+    </div>
+  );
+}

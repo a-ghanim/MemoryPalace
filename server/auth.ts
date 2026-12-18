@@ -4,7 +4,7 @@ import type { Express, NextFunction, Request, Response } from "express";
 import session from "express-session";
 import { and, eq, isNull, lt } from "drizzle-orm";
 import { z } from "zod";
-import { palaces, users, type User } from "@shared/schema";
+import { palaces, users, walks, type User } from "@shared/schema";
 import { db } from "./db";
 import { spend } from "./limits";
 import { DatabaseSessionStore } from "./sessionStore";
@@ -35,7 +35,7 @@ const credentials = z.object({
   password: z.string().min(8, "Password must be at least 8 characters").max(100, "Password is too long"),
 });
 
-function currentUser(req: Request): User | undefined {
+export function currentUser(req: Request): User | undefined {
   if (!req.session.userId) return undefined;
   return db.select().from(users).where(eq(users.id, req.session.userId)).get();
 }
@@ -117,6 +117,7 @@ export function setupAuth(app: Express) {
     const guest = currentUser(req);
     if (guest && !guest.username) {
       db.update(palaces).set({ userId: user.id }).where(eq(palaces.userId, guest.id)).run();
+      db.update(walks).set({ userId: user.id }).where(eq(walks.userId, guest.id)).run();
     }
     await signIn(req, user.id);
     res.json(publicUser(user));

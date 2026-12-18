@@ -15,6 +15,20 @@
       "when": 1797407037753,
       "tag": "0001_cheerful_skullbuster",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797561786272,
+      "tag": "0002_walks",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1797561926443,
+      "tag": "0003_places",
+      "breakpoints": true
     }
   ]
 }

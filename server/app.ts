@@ -1,11 +1,15 @@
 import express, { type Request, type Response, type NextFunction } from "express";
 import { setupAuth } from "./auth";
 import { spend } from "./limits";
+import { registerLoci } from "./loci";
+import { registerPlaces } from "./places";
 import { registerRoutes } from "./routes";
 
 export function createApp() {
   const app = express();
   app.disable("x-powered-by");
+  // Photos for a new place come as JPEGs in the body; everything else is small.
+  app.use("/api/places", express.json({ limit: "40mb" }));
   app.use(express.json({ limit: "100kb" }));
 
   app.use((req, res, next) => {
@@ -21,6 +25,8 @@ export function createApp() {
     next();
   });
   setupAuth(app);
+  registerLoci(app);
+  registerPlaces(app);
   registerRoutes(app);
 
   app.use("/api", (_req, res) => {

@@ -1,0 +1,125 @@
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from "react";
+import type { Vec } from "./model";
+import type { Room } from "./room";
+
+export interface Pin {
+  id: string;
+  at: Vec;
+  className: string;
+  children: ReactNode;
+}
+
+export interface StageHandle {
+  go: (from: Vec, to: Vec, jump?: boolean, framed?: boolean) => void;
+  view: () => { from: Vec; to: Vec } | null;
+}
+
+/**
+ * The room, filling the window, with pins laid over it. Drag to look around. A tap that is not a
+ * drag is passed on with the point in the room it landed on.
+ */
+export const Stage = forwardRef<StageHandle, { url: string; pins: Pin[]; onTap?: (at: Vec, x: number, y: number) => void; start: { from: Vec; to: Vec } }>(
+  function Stage({ url, pins, onTap, start }, ref) {
+    const host = useRef<HTMLDivElement>(null);
+    const room = useRef<Room | null>(null);
+    const nodes = useRef(new Map<string, HTMLDivElement>());
+    const pinsRef = useRef(pins);
+    pinsRef.current = pins;
+    const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
+    const queued = useRef<{ from: Vec; to: Vec; jump?: boolean; framed?: boolean }>({ ...start, jump: true });
+
+    useImperativeHandle(ref, () => ({
+      go: (from, to, jump, framed = false) => {
+        if (room.current) {
+          room.current.frameShift = framed ? 1 : 0;
+          room.current.go(from, to, jump);
+        } else queued.current = { from, to, jump: true, framed };
+      },
+      view: () => room.current?.view() ?? null,
+    }));
+
+    useEffect(() => {
+      let made: Room | null = null;
+      let gone = false;
+      setState("loading");
+      import("./room")
+        .then(({ Room }) => {
+          if (gone) return;
+          made = new Room(host.current!, url);
+          room.current = made;
+          made.frameShift = queued.current.framed ? 1 : 0;
+          made.go(queued.current.from, queued.current.to, true);
+          made.onFrame = (project) => {
+            for (const pin of pinsRef.current) {
+              const node = nodes.current.get(pin.id);
+              if (!node) continue;
+              const { x, y, seen } = project(pin.at);
+              node.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
+              node.style.visibility = seen ? "visible" : "hidden";
+              node.classList.toggle("on-left", x > (host.current?.clientWidth ?? 0) * 0.58);
+            }
+          };
+          return made.ready;
+        })
+        .then(() => !gone && setState("ready"))
+        .catch((error) => {
+          console.error(error);
+          if (!gone) setState("failed");
+        });
+      return () => {
+        gone = true;
+        made?.dispose();
+        room.current = null;
+      };
+    }, [url]);
+
+    // Drag to turn; a short press without moving is a tap.
+    const press = useRef<{ x: number; y: number; moved: boolean; id: number } | null>(null);
+    return (
+      <div className="stage">
+        <div
+          ref={host}
+          className="stage-room"
+          onPointerDown={(event) => {
+            press.current = { x: event.clientX, y: event.clientY, moved: false, id: event.pointerId };
+            (event.target as HTMLElement).setPointerCapture?.(event.pointerId);
+          }}
+          onPointerMove={(event) => {
+            const p = press.current;
+            if (!p || p.id !== event.pointerId) return;
+            const [dx, dy] = [event.clientX - p.x, event.clientY - p.y];
+            if (!p.moved && Math.hypot(dx, dy) < 6) return;
+            p.moved = true;
+            room.current?.turn(dx, dy);
+            p.x = event.clientX;
+            p.y = event.clientY;
+          }}
+          onPointerUp={(event) => {
+            const p = press.current;
+            press.current = null;
+            if (!p || p.moved || !onTap || !room.current) return;
+            const at = room.current.pick(event.clientX, event.clientY);
+            if (at) onTap(at, event.clientX, event.clientY);
+          }}
+        />
+        <div className="pins" aria-hidden={pins.length === 0}>
+          {pins.map((pin) => (
+            <div
+              key={pin.id}
+              className={`pin ${pin.className}`}
+              ref={(node) => (node ? nodes.current.set(pin.id, node) : nodes.current.delete(pin.id))}
+              style={{ visibility: "hidden" }}
+            >
+              {pin.children}
+            </div>
+          ))}
+        </div>
+        {state !== "ready" && (
+          <div className="stage-cover" role="status">
+            {state === "loading" ? "Opening the room…" : "This room didn't open. It needs WebGL 2; try another browser."}
+          </div>
+        )}
+      </div>
+    );
+  },
+);
