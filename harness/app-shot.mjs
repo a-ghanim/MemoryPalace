@@ -7,7 +7,7 @@ const faults = [];
 async function session(viewport, scale) {
   const page = await browser.newPage({ viewport, deviceScaleFactor: scale });
   page.on("pageerror", (e) => faults.push(e.message));
-  await page.goto("http://localhost:5012/");
+  await page.goto(process.env.SITE ?? "http://localhost:5012/");
   await page.waitForTimeout(3500);
   return page;
 }

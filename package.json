@@ -9,7 +9,7 @@
     "build": "vite build",
     "check": "tsc && tsc -p server",
     "db:generate": "drizzle-kit generate",
-    "deploy": "npm run build && wrangler deploy && wrangler pages deploy --cwd pages --branch main"
+    "deploy": "npm run build && wrangler deploy && wrangler deploy --config site/wrangler.jsonc"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.22.0",
