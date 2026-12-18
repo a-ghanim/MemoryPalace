@@ -150,11 +150,14 @@ button.step { cursor: pointer; }
 .home-foot { margin: 16px 0 0; font-size: 13.5px; color: var(--muted); }
 .home-foot strong { color: var(--paper); }
 .sheet-body.is-narrow { width: min(420px, 100%); }
+.sheet-body.is-room { width: min(520px, 100%); }
 .field select { width: 100%; padding: 11px 13px; border-radius: 10px; border: 0; background: rgb(251 247 238 / 0.08); box-shadow: inset 0 0 0 1.5px rgb(251 247 238 / 0.22); color: var(--paper); font: 500 16px var(--font); color-scheme: dark; }
 .field input[type="file"] { padding: 9px; font-size: 14px; }
-.choice { margin: 14px 0 0; padding: 0; border: 0; display: grid; gap: 6px; font-size: 14.5px; }
+.choice { margin: 14px 0 0; padding: 0; border: 0; min-inline-size: 0; }
 .choice legend { padding: 0; margin-bottom: 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
-.choice label { display: flex; gap: 8px; align-items: center; }
+.choice-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.choice .btn { display: grid; gap: 2px; padding: 9px 8px; text-align: center; }
+.choice small { font-size: 12.5px; font-weight: 500; opacity: 0.75; }
 .panel-help.is-small { font-size: 12.5px; }
 @media (max-width: 640px) { .row .btn.is-icon { padding: 8px 4px; } }
 
@@ -167,10 +170,9 @@ button.step { cursor: pointer; }
 .photo-slot:has(input:focus-visible) { outline: 2px solid var(--paper); outline-offset: 2px; }
 .photo-slot:active { transform: translateY(1px); }
 .photo-slot.is-over { background: rgb(251 247 238 / 0.12); box-shadow: inset 0 0 0 1.5px var(--paper); }
-.photo-slot.is-off { opacity: 0.45; cursor: default; }
 .photo-slot:has(input:disabled) { cursor: default; transform: none; }
 .photo-slot.is-filled { display: block; aspect-ratio: auto; }
-.photo-slot img { display: block; width: 100%; height: auto; max-height: 340px; object-fit: cover; object-position: center; transition: opacity 0.2s; animation: photo-in 0.2s ease-out; }
+.photo-slot img { display: block; width: 100%; height: auto; max-height: 380px; object-fit: cover; object-position: center; transition: opacity 0.2s; animation: photo-in 0.2s ease-out; }
 .photo-slot.is-working img { opacity: 0.55; }
 .slot-empty { display: grid; justify-items: center; gap: 3px; padding: 16px 20px; text-align: center; color: var(--paper); }
 .slot-empty svg { margin-bottom: 8px; color: rgb(251 247 238 / 0.7); }
@@ -179,7 +181,8 @@ button.step { cursor: pointer; }
 .chip { position: absolute; padding: 6px 12px; border-radius: 10px; background: var(--ink-soft); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font-size: 13px; font-weight: 700; line-height: 1.3; color: var(--paper); }
 .chip.is-pill { inset-block-end: 10px; inset-inline-end: 10px; }
 .chip.is-count { inset-block-start: 10px; inset-inline-end: 10px; }
-.chip.is-state { inset: 0; margin: auto; width: fit-content; height: fit-content; max-width: calc(100% - 24px); text-align: center; }
+.chip.is-state { inset-block-end: 10px; inset-inline-start: 10px; max-width: calc(100% - 20px); }
+.chip.is-drop { inset: 0; margin: auto; width: fit-content; height: fit-content; text-align: center; }
 .chip.is-busy { animation: chip-pulse 1.8s ease-in-out infinite; }
 .chip.is-ready { background: var(--paper); color: var(--ink); }
 .photo-slot:hover .chip.is-pill { filter: brightness(1.15); }
@@ -191,6 +194,9 @@ button.step { cursor: pointer; }
 .sheet-body .list.is-all { max-height: none; }
 .sheet-body .row .btn { flex: none; padding: 8px 12px; font-size: 14px; }
 .choice:disabled { opacity: 0.6; }
+.sheet-body .panel-help { text-wrap: balance; }
+.sheet-body .panel-help.is-lead { color: var(--paper); font-weight: 600; font-size: 15.5px; }
+.is-room .panel-actions .btn.is-go:disabled:not(.is-busy) { opacity: 0.3; }
 @keyframes photo-in { from { opacity: 0; } }
 @keyframes chip-pulse { 50% { opacity: 0.6; } }
 @keyframes sheet-in { from { opacity: 0; } }

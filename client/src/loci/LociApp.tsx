@@ -123,9 +123,13 @@ function Bar({ palace, screen }: { palace: Palace | null; screen: string }) {
 
 function Home({ onScience, onAccount, onPlaces, onExamples }: { onScience: () => void; onAccount: () => void; onPlaces: () => void; onExamples: () => void }) {
   const role = useMadePlaces((s) => s.role);
+  const mineMade = useMadePlaces((s) => s.made).filter((m) => m.mine);
+  const madeToday = useMadePlaces((s) => s.limitWho) === "you";
   const { palaces, open, remove } = usePalaces();
   const user = useAuth((s) => s.user);
   const make = () => usePalaces.setState({ screen: "make", openId: null });
+  // The photo button says where your room stands, so a visitor who closed the sheet knows to come back.
+  const roomIs = role === "owner" ? "" : mineMade.some(isWorking) ? "building" : madeToday && mineMade.some((m) => m.state === "ready") ? "ready" : "";
   return (
     <section className="panel home">
       <h1 className="home-title">Put what you need to remember somewhere you can walk.</h1>
@@ -171,7 +175,11 @@ function Home({ onScience, onAccount, onPlaces, onExamples }: { onScience: () =>
       <div className="home-actions">
         <button className="btn is-go" onClick={make}>Make a palace</button>
         <button className="btn is-quiet" onClick={onExamples}>Try an example</button>
-        {role && <button className="btn is-quiet" onClick={onPlaces}>{role === "owner" ? "Your places" : "Make a room from your photo"}</button>}
+        {role && (
+          <button className={roomIs === "ready" ? "btn is-ask" : "btn is-quiet"} onClick={onPlaces}>
+            {role === "owner" ? "Your places" : roomIs === "building" ? "Your room is building" : roomIs === "ready" ? "Your room is ready" : "Make a room from your photo"}
+          </button>
+        )}
       </div>
       {palaces.length > 0 && (
         <p className="home-foot">
@@ -201,6 +209,8 @@ function Make() {
     const wanted = useMadePlaces.getState().preferred;
     return choices.find((c) => c.id === wanted)?.id ?? choices[choices.length - 1].id;
   });
+  // The room "Make a palace in it" chose, named in the subtitle so you can see it carried over.
+  const [chosenRoom] = useState(() => choices.find((c) => c.id === useMadePlaces.getState().preferred)?.name ?? "");
   useEffect(() => useMadePlaces.getState().prefer(null), []);
 
   const go = async () => {
@@ -227,7 +237,7 @@ function Make() {
   return (
     <section className="panel make">
       <h1 className="panel-title">What do you need to remember?</h1>
-      <p className="panel-help">Paste notes, a list, or "term: meaning" pairs. Each becomes one memory, up to 40.</p>
+      <p className="panel-help">{chosenRoom ? `In ${chosenRoom}. ` : ""}Paste notes, a list, or "term: meaning" pairs. Each becomes one memory, up to 40.</p>
       <label className="field">
         <span>Name</span>
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Optional: the AI names it from your notes" maxLength={80} />
@@ -500,11 +510,15 @@ function Done({ palace, got, missed }: { palace: Palace; got: number; missed: nu
 
 const UNREADABLE = "This photo couldn't be opened. Try a JPEG or PNG.";
 const OFFLINE = "Couldn't reach the site. Check your connection and try again.";
+const SLOW = "The check is taking too long. Try again.";
+const CANCELLED = "Cancelled. Your photo is still here.";
+const FAILED = "That didn't go through. Try again.";
+const CHECK_LIMIT_MS = 45_000;
 const isPhoto = (file: File) => file.type.startsWith("image/") || /\.(heic|heif)$/i.test(file.name);
 const stageOf = (m: MadePlace) =>
   m.state === "ready" ? "Ready" : m.state === "posing" ? "Placing your photo…" : m.state === "imagining" ? "Imagining the rest of the room…" : "Building the room…";
 const statusOf = (m: MadePlace) =>
-  m.state === "failed" ? m.error ?? "Failed" : m.state === "building" ? (m.quality === "full" ? "Building the room, about 20 minutes…" : "Building the room, a few minutes…") : stageOf(m);
+  m.state === "failed" ? m.error ?? "Failed" : m.state === "building" ? (m.quality === "full" ? "Building the room, about 20 minutes…" : "Building the room, about a minute…") : stageOf(m);
 
 function Places({ onClose }: { onClose: () => void }) {
   const { made, load, role, canMake, limit, limitWho, prefer } = useMadePlaces();
@@ -520,12 +534,19 @@ function Places({ onClose }: { onClose: () => void }) {
   const [blocked, setBlocked] = useState(false);
   const [sent, setSent] = useState<string | null>(null);
   const [over, setOver] = useState(false);
+  const [madeNow, setMadeNow] = useState(false);
+  // Where focus goes after a decline or a failure: the slot, or the button that tries again.
+  const [refocus, setRefocus] = useState<{ to: "slot" | "action"; n: number } | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const root = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const actions = useRef<HTMLDivElement>(null);
   const opener = useRef<Element | null>(document.activeElement);
   const busyNow = useRef("");
   busyNow.current = busy;
+  // The check that is under way, and why it was stopped, if it was.
+  const check = useRef<AbortController | null>(null);
+  const stopped = useRef<"" | "cancel" | "timeout">("");
 
   const sentRoom = sent ? mine.find((m) => m.id === sent) : undefined;
   const working = Boolean(sent) && (!sentRoom || isWorking(sentRoom));
@@ -533,25 +554,56 @@ function Places({ onClose }: { onClose: () => void }) {
   const ownLimit = !owner && limitWho === "you" && mine.length > 0;
   const heroRoom = ownLimit && !sent && !files.length && !busy ? mine[0] : null;
   const locked = !canMake && !sent;
+  // A limit is a fact, not a form: no slot, no name, one calm sentence and Done.
+  const limited = locked && !heroRoom;
   const listed = mine.filter((m) => m !== heroRoom && m.id !== sent);
 
-  // Escape closes, unless the photo is being checked: a turned-down photo must not be lost.
-  const close = () => !busyNow.current && onClose();
+  // While the photo is being checked, Close, Escape and the backdrop cancel the check. Otherwise they close.
+  const close = () => {
+    if (busyNow.current) {
+      stopped.current = "cancel";
+      check.current?.abort();
+    } else onClose();
+  };
+  const tabbable = () =>
+    [...(body.current?.querySelectorAll<HTMLElement>("button, input, select, textarea, a[href]") ?? [])].filter((el) => !(el as HTMLButtonElement).disabled && el.tabIndex >= 0);
   useEffect(() => {
-    const key = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && close();
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented) return close();
+      // Tab stays inside the sheet.
+      if (e.key !== "Tab") return;
+      const items = tabbable();
+      const at = document.activeElement;
+      if (!items.length) return e.preventDefault();
+      const outside = !at || !root.current?.contains(at) || at === body.current;
+      if (outside || (e.shiftKey ? at === items[0] : at === items[items.length - 1])) {
+        e.preventDefault();
+        items[e.shiftKey ? items.length - 1 : 0].focus();
+      }
+    };
     addEventListener("keydown", key);
-    return () => removeEventListener("keydown", key);
+    return () => {
+      removeEventListener("keydown", key);
+      stopped.current = "cancel";
+      check.current?.abort();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  // Focus goes to the photo slot on open, and back to the button that opened the sheet on close.
+  // Focus goes to the photo slot on open (or the one button when there is no slot), and back to the opener on close.
   useEffect(() => {
-    const target = input.current && !input.current.disabled ? input.current : body.current;
+    const target = input.current && !input.current.disabled ? input.current : actions.current?.querySelector<HTMLElement>(".is-go") ?? body.current;
     target?.focus({ preventScroll: true });
     return () => {
       const was = opener.current;
       if (was instanceof HTMLElement && was.isConnected) was.focus({ preventScroll: true });
     };
   }, []);
+  // After a decline or a failure, focus comes back to where you act on it.
+  useEffect(() => {
+    if (!refocus) return;
+    const target = refocus.to === "slot" ? input.current : actions.current?.querySelector<HTMLElement>(".is-go");
+    (target && !(target as HTMLInputElement).disabled ? target : input.current ?? actions.current?.querySelector<HTMLElement>(".is-go"))?.focus({ preventScroll: true });
+  }, [refocus]);
   // The photo is shown from the file itself and kept until the sheet closes.
   useEffect(() => {
     if (!files[0]) return setPreview("");
@@ -559,11 +611,13 @@ function Places({ onClose }: { onClose: () => void }) {
     setPreview(url);
     return () => URL.revokeObjectURL(url);
   }, [files]);
-  // A room that failed goes back to the list with its reason, and the slot comes back.
+  // A room that failed keeps the photo, says why right under it, and puts focus back on the slot.
   useEffect(() => {
     if (sentRoom?.state !== "failed") return;
     setSent(null);
-    setFiles([]);
+    setBlocked(false);
+    setError(sentRoom.error ?? "The room couldn't be built. Try again.");
+    setRefocus((r) => ({ to: "slot", n: (r?.n ?? 0) + 1 }));
   }, [sentRoom?.state]);
   // When the building is done, the button that matters gets the focus.
   useEffect(() => {
@@ -582,42 +636,73 @@ function Places({ onClose }: { onClose: () => void }) {
     setFiles(chosen);
     setError("");
     setBlocked(false);
+    setMadeNow(false);
   };
 
   const send = async () => {
     setError("");
     setBlocked(false);
+    setMadeNow(false);
+    const ctrl = new AbortController();
+    check.current = ctrl;
+    stopped.current = "";
+    let timer: ReturnType<typeof setTimeout> | undefined;
     let step: "ready" | "photo" | "send" = "ready";
+    let problem = "";
+    let declined = false;
+    const mustGo = () => {
+      if (stopped.current === "cancel") throw new Error("cancelled");
+    };
     try {
       if (!owner) {
         setBusy("Getting ready…");
         await useAuth.getState().ensureUser(); // your room belongs to you, as a guest until you pick a name
+        mustGo();
       }
       step = "photo";
       setBusy(owner ? "Shrinking photos…" : "Checking the photo…");
       const shrunk = [];
-      for (const file of files.slice(0, owner ? (quality === "draft" ? 32 : 64) : 1)) shrunk.push(await shrink(file));
+      for (const file of files.slice(0, owner ? (quality === "draft" ? 32 : 64) : 1)) {
+        shrunk.push(await shrink(file));
+        mustGo();
+      }
       step = "send";
       setBusy(owner ? "Sending to World Labs…" : "Checking the photo…");
       const portrait = shrunk.filter((s) => s.portrait).length > shrunk.length / 2;
+      timer = setTimeout(() => {
+        stopped.current = "timeout";
+        ctrl.abort();
+      }, CHECK_LIMIT_MS);
       const reply = await fetch("/api/places", {
-        method: "POST", headers: { "content-type": "application/json" },
+        method: "POST", headers: { "content-type": "application/json" }, signal: ctrl.signal,
         body: JSON.stringify({ name: name.trim() || "My room", quality: owner ? quality : "draft", portrait, images: shrunk.map((s) => s.data) }),
       });
       const body = await reply.json().catch(() => ({}));
       if (!reply.ok) {
-        setError(body.error ?? "That didn't go through.");
-        setBlocked(reply.status >= 400 && reply.status < 500 && reply.status !== 401);
+        problem = body.error ?? FAILED;
+        declined = reply.status >= 400 && reply.status < 500 && reply.status !== 401;
       } else if (owner) {
         setFiles([]);
         setName("");
+        setMadeNow(true);
       } else setSent(body.id ?? null);
       await load();
     } catch (e) {
-      if (step === "photo") {
-        setError(UNREADABLE);
-        setBlocked(true);
-      } else setError(e instanceof TypeError ? OFFLINE : (e as Error).message);
+      const why: string = stopped.current;
+      if (why === "cancel") problem = CANCELLED;
+      else if (why === "timeout") problem = SLOW;
+      else if (step === "photo") {
+        problem = UNREADABLE;
+        declined = true;
+      } else problem = e instanceof TypeError ? OFFLINE : FAILED;
+      // The server may have taken it before we stopped waiting.
+      if (why) void load();
+    }
+    clearTimeout(timer);
+    if (problem) {
+      setError(problem);
+      setBlocked(declined);
+      setRefocus((r) => ({ to: declined ? "slot" : "action", n: (r?.n ?? 0) + 1 }));
     }
     setBusy("");
   };
@@ -636,8 +721,13 @@ function Places({ onClose }: { onClose: () => void }) {
   const slotOff = locked || Boolean(busy) || Boolean(sent);
   const chip = busy && busy !== "Getting ready…" ? busy : sent ? (sentRoom ? stageOf(sentRoom) : "Placing your photo…") : "";
   const extra = files.length - 1;
-  const announce = error ? "" : chip ? (finished ? "Your room is ready." : chip) : "";
-  const label = busy || (error && !blocked && files.length ? "Try again" : owner ? (files.length === 1 ? "Make it from 1 photo" : files.length > 1 ? `Make it from ${files.length} photos` : "Make it from photos") : "Make the room");
+  const announce = error ? "" : finished ? "Your room is ready." : chip ? chip : madeNow ? "Making your room." : "";
+  // The button says the short word, and the chip on the photo says the long one.
+  const label = busy
+    ? busy === "Getting ready…" ? busy : owner ? "Sending…" : "Checking…"
+    : error && error !== CANCELLED && !blocked && files.length ? "Try again"
+    : owner && files.length ? (files.length === 1 ? "Make it from 1 photo" : `Make it from ${files.length} photos`)
+    : "Make the room";
 
   const row = (m: MadePlace) => (
     <li key={m.id} className="row">
@@ -647,13 +737,20 @@ function Places({ onClose }: { onClose: () => void }) {
   );
 
   return (
-    <div className="sheet is-bottom" role="dialog" aria-modal="true" aria-labelledby="places-title" onClick={close}>
+    <div
+      ref={root} className="sheet is-bottom" role="dialog" aria-modal="true" aria-labelledby="places-title" onClick={close}
+      onDragOver={(e) => e.preventDefault()} onDrop={(e) => e.preventDefault()}
+    >
       <div
-        ref={body} tabIndex={-1} className="sheet-body is-narrow" onClick={(e) => e.stopPropagation()}
+        ref={body} tabIndex={-1} className="sheet-body is-narrow is-room" onClick={(e) => e.stopPropagation()}
         onFocus={(e) => { const field = e.target; if (field instanceof HTMLInputElement && field.type === "text") setTimeout(() => field.scrollIntoView({ block: "nearest" }), 250); }}
       >
         <h1 id="places-title">{owner ? "Your places" : "A room from your photo"}</h1>
-        <p className="panel-help">{owner ? "One photo is enough; 15 to 30 round the room gives it in detail. Everyone who visits can walk the rooms you make." : "Only you can walk it. One room a day."}</p>
+        {limited ? (
+          <p className="panel-help is-lead">{limit ?? "Rooms can't be made right now."}</p>
+        ) : (
+          <p className="panel-help">{owner ? "Everyone who visits can walk the rooms you make." : "Only you can walk it. One room a day."}</p>
+        )}
         <div className="sr-only" role="status" aria-live="polite">{announce}</div>
 
         {heroRoom ? (
@@ -662,16 +759,16 @@ function Places({ onClose }: { onClose: () => void }) {
             <div className="room-card-state">{statusOf(heroRoom)}</div>
             {heroRoom.state === "ready" && <button className="btn is-go" onClick={() => makePalace(heroRoom.id)}>Make a palace in it</button>}
           </div>
-        ) : (
+        ) : limited ? null : (
           <label
-            className={`photo-slot${preview ? " is-filled" : ""}${over && !slotOff ? " is-over" : ""}${slotOff && !sent && !busy ? " is-off" : ""}${chip || over ? " is-working" : ""}`}
+            className={`photo-slot${preview ? " is-filled" : ""}${over && !slotOff ? " is-over" : ""}${chip && !finished ? " is-working" : ""}`}
             onDragOver={(e) => { e.preventDefault(); if (!slotOff) setOver(true); }}
             onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); }}
             onDrop={drop}
           >
             <input
               ref={input} className="sr-only" type="file" accept="image/jpeg,image/png,image/heic,image/*" multiple={owner} disabled={slotOff}
-              aria-label={files.length ? "Change the photo" : owner ? "Choose photos" : "Choose a photo"}
+              aria-label={files.length ? "Change the photo" : owner ? "Choose photos of a place" : "Choose a photo of a place you know"}
               onChange={(e) => { const picked = [...(e.target.files ?? [])]; e.target.value = ""; void accept(picked); }}
             />
             {preview ? (
@@ -696,30 +793,38 @@ function Places({ onClose }: { onClose: () => void }) {
                 )}
               </span>
             )}
-            {preview && over && !slotOff && <span className="chip is-state">Drop it</span>}
+            {preview && over && !slotOff && <span className="chip is-drop">Drop it</span>}
             {chip && <span className={`chip is-state${finished ? " is-ready" : " is-busy"}`} aria-hidden="true">{chip}</span>}
           </label>
         )}
 
         {error && <p className="note" role="alert">{error}</p>}
-        {!error && !heroRoom && !sent && limit && <p className="note">{limit}</p>}
         {heroRoom && <p className="panel-help">You can make another tomorrow.</p>}
-        {working && <p className="panel-help">This takes a few minutes. You can close this; it keeps going.</p>}
+        {madeNow && !sent && <p className="panel-help is-lead">Making your room. It shows in the list below.</p>}
+        {finished ? <p className="panel-help is-lead">Your room is ready.</p> : working && <p className="panel-help">This takes about a minute. You can close this. It keeps going.</p>}
 
-        {!heroRoom && !sent && (
+        {!heroRoom && !sent && !limited && (
           <label className="field"><span>Name</span><input value={name} onChange={(e) => setName(e.target.value)} placeholder="My room" maxLength={60} disabled={Boolean(busy)} /></label>
         )}
-        {owner && (
+        {owner && !limited && (
           <fieldset className="choice" disabled={Boolean(busy)}>
             <legend>Quality</legend>
-            <label><input type="radio" checked={quality === "draft"} onChange={() => setQuality("draft")} /> Draft: about 30 seconds, $0.50</label>
-            <label><input type="radio" checked={quality === "full"} onChange={() => setQuality("full")} /> Full: about 20 minutes, $5</label>
+            <div className="choice-row">
+              {(["draft", "full"] as const).map((q) => (
+                <button key={q} type="button" aria-pressed={quality === q} className={quality === q ? "btn is-go" : "btn is-quiet"} onClick={() => setQuality(q)}>
+                  <span>{q === "draft" ? "Draft" : "Full"}</span>
+                  <small>{q === "draft" ? "About a minute, $0.50" : "About 20 minutes, $5"}</small>
+                </button>
+              ))}
+            </div>
           </fieldset>
         )}
 
         <div className="panel-actions" ref={actions}>
           {heroRoom ? (
             <button className={heroRoom.state === "ready" ? "btn is-quiet" : "btn is-go"} onClick={onClose}>Done</button>
+          ) : limited ? (
+            <button className="btn is-go" onClick={onClose}>Done</button>
           ) : sent ? (
             finished && sentRoom ? (
               <>
@@ -731,15 +836,15 @@ function Places({ onClose }: { onClose: () => void }) {
             )
           ) : (
             <>
-              <button className="btn is-quiet" disabled={Boolean(busy)} onClick={onClose}>Close</button>
-              <button className="btn is-go" disabled={files.length < 1 || Boolean(busy) || blocked || !canMake} onClick={send}>{label}</button>
+              <button className="btn is-quiet" onClick={close}>{busy ? "Cancel" : "Close"}</button>
+              <button className={`btn is-go${busy ? " is-busy" : ""}`} disabled={files.length < 1 || Boolean(busy) || blocked || !canMake} onClick={send}>{label}</button>
             </>
           )}
         </div>
 
-        {!heroRoom && !sent && (
+        {!heroRoom && !sent && !limited && (
           <p className="panel-help is-small">
-            {owner ? "Prices are World Labs', charged to your Atlas account. Your photos go to World Labs and stay in your Atlas project until you delete them there." : "Claude checks the photo first, then World Labs builds the room and keeps a copy of the photo."}
+            {owner ? "World Labs keeps your photos and charges your Atlas account." : "Claude checks the photo first and turns down people, nudity and violence, then World Labs builds the room and keeps a copy."}
           </p>
         )}
         {listed.length > 0 && <ul className="list" aria-label="Your rooms">{listed.map(row)}</ul>}
