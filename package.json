@@ -9,23 +9,16 @@
     "build": "vite build",
     "check": "tsc && tsc -p server",
     "db:generate": "drizzle-kit generate",
-    "deploy": "npm run build && wrangler deploy && CLOUDFLARE_ACCOUNT_ID=4dc5a165a1b4a545c3c4dc78b682adbb wrangler pages deploy --cwd pages --branch main"
+    "deploy": "npm run build && wrangler deploy && CLOUDFLARE_ACCOUNT_ID=4dc5a165a1b4a545c3c4dc78b682adbb wrangler pages deploy --cwd pages --branch main",
+    "test": "vitest run"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.22.0",
-    "@fontsource/inter": "^5.2.5",
     "@fontsource/libre-franklin": "^5.3.1",
-    "@fontsource/poppins": "^5.3.1",
-    "@fontsource/schibsted-grotesk": "^5.3.1",
-    "@react-three/drei": "^9.122.0",
-    "@react-three/fiber": "^8.18.0",
-    "@react-three/postprocessing": "^2.19.1",
     "@sparkjsdev/spark": "^2.4.0",
     "drizzle-orm": "^0.45.4",
     "express": "^5.0.1",
     "express-session": "^1.18.1",
-    "framer-motion": "^11.13.1",
-    "postprocessing": "^6.39.6",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "three": "^0.181.2",
@@ -47,9 +40,9 @@
     "playwright-core": "^1.66.0",
     "postcss": "^8.4.47",
     "tailwindcss": "^3.4.14",
-    "tsx": "^4.23.16",
     "typescript": "5.6.3",
     "vite": "^5.4.19",
+    "vitest": "^3.2.7",
     "wrangler": "4.172.1"
   },
   "private": true
