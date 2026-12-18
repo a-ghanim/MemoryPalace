@@ -36,6 +36,13 @@
       "when": 1797588451471,
       "tag": "0004_single_photo",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797596820201,
+      "tag": "0005_place_poster",
+      "breakpoints": true
     }
   ]
 }

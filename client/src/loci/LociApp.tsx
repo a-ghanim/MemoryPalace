@@ -602,7 +602,7 @@ function Places({ onClose }: { onClose: () => void }) {
       const portrait = shrunk.filter((s) => s.portrait).length > shrunk.length / 2;
       const reply = await fetch("/api/places", {
         method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ name: name.trim() || "My room", quality: owner ? quality : "draft", portrait, images: shrunk.map((s) => s.data) }),
+        body: JSON.stringify({ name: name.trim() || "My room", quality: owner ? quality : "draft", portrait, images: shrunk.map((s) => s.data), poster: shrunk[0]?.poster }),
       });
       const body = await reply.json().catch(() => ({}));
       if (!reply.ok) {

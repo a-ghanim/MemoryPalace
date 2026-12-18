@@ -33,7 +33,8 @@ export const SAMPLE: Place = {
   id: "sunny-flat",
   name: "Sunny flat",
   url: "/sample/flat.spz",
-  // Aimed between the soft sofa in the foreground and the guessed ceiling, both just out of view.
+  // Aimed between the soft sofa in the foreground and the guessed ceiling, both just out of view. Tilted
+  // 0.7° down; at 54° high the view spans 27° up to 28° down, inside the 32° the photo saw.
   door: { from: [0, 1.35, -1], to: [0, 1.3, -5] },
   credit: "Room by World Labs Atlas, from an AI-generated picture",
   poster: "/sample/flat-poster.jpg",
@@ -56,6 +57,8 @@ export interface MadePlace {
   mine?: boolean;
   /** The site owner's, which everybody can walk. A visitor's own room is theirs alone. */
   shared?: boolean;
+  /** Where to get the small picture the room was made from, if it was kept. Absent for rooms made before that. */
+  poster?: string;
 }
 
 export type MakerRole = "owner" | "visitor" | null;
@@ -95,6 +98,7 @@ const fromMade = (made: MadePlace): Place => ({
   // A visitor's room is made from one photo, so it is sharp only around it, like the sample.
   sharp: made.mine && !made.shared ? 0.92 : undefined,
   upright: true,
+  poster: made.poster,
 });
 
 export const allPlaces = (made: MadePlace[]): Place[] => [SAMPLE, ...made.filter((m) => m.state === "ready").map(fromMade)];
@@ -103,14 +107,21 @@ export function placeOf(id: string, made = useMadePlaces.getState().made): Place
   return allPlaces(made).find((place) => place.id === id) ?? SAMPLE;
 }
 
-/** Phone photos, made small enough to send: JPEG, longest side 1280. */
-export async function shrink(file: File): Promise<{ data: string; portrait: boolean }> {
-  const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, 1280 / Math.max(bitmap.width, bitmap.height));
+/** A picture drawn into a JPEG whose longest side is `side` at most. */
+function jpeg(bitmap: ImageBitmap, side: number, quality: number) {
+  const scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(bitmap.width * scale);
   canvas.height = Math.round(bitmap.height * scale);
   canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  return { data: canvas.toDataURL("image/jpeg", quality), portrait: canvas.height > canvas.width };
+}
+
+/** Phone photos, made small enough to send: JPEG, longest side 1280, and a 640 px copy to keep as the room's picture. */
+export async function shrink(file: File): Promise<{ data: string; portrait: boolean; poster: string }> {
+  const bitmap = await createImageBitmap(file);
+  const photo = jpeg(bitmap, 1280, 0.86);
+  const poster = jpeg(bitmap, 640, 0.7).data;
   bitmap.close();
-  return { data: canvas.toDataURL("image/jpeg", 0.86), portrait: canvas.height > canvas.width };
+  return { ...photo, poster };
 }
