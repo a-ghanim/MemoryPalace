@@ -5,6 +5,7 @@ import { Stage, type Pin, type StageHandle } from "./Stage";
 import { standFor, STARTERS, type Starter } from "./starters";
 import { useOpenPalace, usePalaces } from "./store";
 import { afterSignIn, startSync } from "./sync";
+import { canListen, useListen } from "./voice";
 import { useAuth } from "@/lib/hooks/useAuth";
 import "@fontsource/libre-franklin/400.css";
 import "@fontsource/libre-franklin/500.css";
@@ -13,6 +14,16 @@ import "@fontsource/libre-franklin/700.css";
 import "./loci.css";
 
 const DAY = 86_400_000;
+/** "Come back tomorrow", "Come back in 3 days": plain words for when the next review falls. */
+const comeBack = (due: number) => {
+  const hours = (due - Date.now()) / 3_600_000;
+  if (hours < 12) return "Come back later today";
+  const days = Math.round(hours / 24);
+  if (days <= 1) return "Come back tomorrow";
+  if (days < 14) return `Come back in ${days} days`;
+  const weeks = Math.round(days / 7);
+  return weeks < 9 ? `Come back in ${weeks} weeks` : `Come back in ${Math.round(days / 30)} months`;
+};
 const when = (due: number) => {
   const days = Math.round((due - Date.now()) / DAY);
   return days <= 0 ? "now" : days === 1 ? "tomorrow" : `in ${days} days`;
@@ -357,7 +368,8 @@ function Walk({ palace, ready }: { palace: Palace; ready: Memory[] }) {
 
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
-      if ((event.target as HTMLElement).closest("input, textarea")) return;
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if ((event.target as HTMLElement | null)?.closest?.("input, textarea, select, [contenteditable]")) return;
       if (event.key === "ArrowRight") setStop(Math.min(ready.length - 1, stop + 1));
       if (event.key === "ArrowLeft") setStop(Math.max(0, stop - 1));
     };
@@ -398,6 +410,7 @@ function Walk({ palace, ready }: { palace: Palace; ready: Memory[] }) {
             <button className="btn is-go" onClick={() => setStop(stop + 1)}>Next stop →</button>
           )}
         </div>
+        <p className="key-hint">Left and right arrow keys move between stops.</p>
       </section>
       <Steps palace={palace} ready={ready} current={stop} onPick={setStop} />
     </>
@@ -426,7 +439,12 @@ function Recall({ palace, memory }: { palace: Palace; memory: Memory }) {
   const [typed, setTyped] = useState("");
   const [shown, setShown] = useState(false);
   const ready = placed(palace);
-  const verdict = shown ? check(typed, memory.answer) : null;
+  // Where the note opens with the phrase in Arabic script (the Cairo example), listen for Arabic and
+  // match what is said against that script too, because the spoken answer comes back written in it.
+  const arabic = memory.fact.split(" · ")[0].match(/^[\u0600-\u06FF][\u0600-\u06FF\s]*$/)?.[0] ?? "";
+  const lang = arabic ? "ar-EG" : "";
+  const voice = useListen(lang, setTyped);
+  const verdict = shown ? (arabic && check(typed, arabic) ? true : check(typed, memory.answer)) : null;
   const recalled = new Set(ready.filter((m) => !session.queue.includes(m.id)).map((m) => m.id));
   const choose = (m: Mark) => mark(memory.id, m);
 
@@ -438,9 +456,12 @@ function Recall({ palace, memory }: { palace: Palace; memory: Memory }) {
     return () => clearTimeout(t);
   }, [shown]);
   useEffect(() => {
+    if (shown) voice.stop();
+  }, [shown]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
     if (!shown) return;
     const key = (event: KeyboardEvent) => {
-      if (event.repeat) return;
+      if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
       const mark = ({ "1": "again", "2": "hard", "3": "good", "4": "easy" } as const)[event.key as "1"];
       if (mark) choose(mark);
     };
@@ -453,8 +474,25 @@ function Recall({ palace, memory }: { palace: Palace; memory: Memory }) {
       <section className="panel ask">
         <div className="ask-where">{recalled.size} of {ready.length} recalled · {memory.spot}</div>
         <h1 className="ask-q">What is at {memory.spot}?</h1>
-        <form onSubmit={(e) => { e.preventDefault(); setShown(true); }}>
-          <input ref={input} className="ask-typed" value={typed} onChange={(e) => setTyped(e.target.value)} readOnly={shown} placeholder="Say it, or type it" aria-label="Your answer" />
+        <form onSubmit={(e) => { e.preventDefault(); voice.stop(); setShown(true); }}>
+          <div className="ask-field">
+            <input ref={input} className="ask-typed" value={typed} onChange={(e) => setTyped(e.target.value)} readOnly={shown} placeholder={canListen() ? "Say it, or type it" : "Type it, or say it aloud"} aria-label="Your answer" dir="auto" />
+            {canListen() && !shown && (
+              <button
+                type="button"
+                className={`mic ${voice.listening ? "is-on" : ""}`}
+                aria-pressed={voice.listening}
+                aria-label={voice.listening ? "Stop listening" : "Say your answer"}
+                onClick={() => {
+                  if (voice.listening) voice.stop();
+                  else { setTyped(""); voice.start(); }
+                }}
+              >
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
+              </button>
+            )}
+          </div>
+          <p className={`mic-note ${voice.problem ? "is-problem" : ""}`} role="status" aria-live="polite">{voice.listening ? "Listening…" : voice.problem}</p>
           {!shown && (
             <div className="panel-actions">
               <button className="btn is-go">Show me</button>
@@ -475,6 +513,7 @@ function Recall({ palace, memory }: { palace: Palace; memory: Memory }) {
             </div>
           </div>
         )}
+        <p className="key-hint">{shown ? "Keys 1 to 4 mark it, Enter takes the lit one." : "Enter shows the answer."}</p>
       </section>
       <Steps palace={palace} ready={ready} current={ready.indexOf(memory)} recalled={recalled} />
     </>
@@ -489,7 +528,7 @@ function Done({ palace, got, missed }: { palace: Palace; got: number; missed: nu
     <section className="panel ask">
       <div className="ask-where">Done</div>
       <h1 className="ask-q">{got} recalled{missed ? `, ${missed} missed on the way` : ""}.</h1>
-      <p className="panel-help">The next review is {when(next)}{palace.by ? `, planned to finish before ${new Date(palace.by).toLocaleDateString()}` : ""}. Come back then; that gap is what makes it last.</p>
+      <p className="panel-help">{comeBack(next)}. The gap is what makes it last.{palace.by ? ` Reviews are planned to finish before ${new Date(palace.by).toLocaleDateString()}.` : ""}</p>
       <div className="panel-actions">
         <button className="btn is-quiet" onClick={() => open(palace.id, "walk")}>Walk it again</button>
         <button className="btn is-go" onClick={home}>Done</button>
