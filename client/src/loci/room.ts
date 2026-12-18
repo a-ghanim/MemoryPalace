@@ -24,10 +24,16 @@ export class Room {
   private stopped = false;
   /** 1 when a card covers part of the screen, so the spot is framed beside it. */
   frameShift = 0;
+  /** 1 when a panel covers the lower part of a tall screen, so the room is framed in the strip above it. */
+  panelShift = 0;
   private calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   onFrame: (project: (point: Vec) => { x: number; y: number; seen: boolean }) => void = () => {};
 
-  constructor(private host: HTMLElement, url: string, upright = false) {
+  /**
+   * `sharp`: the cone, around the way the photo looked (`axis`, a turn about the vertical from
+   * facing -Z), in which the room is sharp. The view is kept inside it; null lets you turn all round.
+   */
+  constructor(private host: HTMLElement, url: string, upright = false, private sharp: { half: number; axis: number } | null = null) {
     this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
     this.camera = new THREE.PerspectiveCamera(this.fov(), 1, 0.01, 200);
@@ -108,8 +114,11 @@ export class Room {
     this.camera.lookAt(this.to);
     // Leave room for the card: the spot sits left of centre on a wide screen, above it on a tall one.
     const tall = this.host.clientHeight > this.host.clientWidth;
-    this.camera.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), this.yaw + (tall ? 0 : -0.16 * this.frameShift));
-    this.camera.rotateX(this.pitch + (tall ? -0.22 * this.frameShift : 0));
+    const turnShift = tall ? 0 : -0.16 * this.frameShift;
+    const tiltShift = tall ? -0.22 * this.frameShift - 0.4 * this.panelShift : 0;
+    if (this.sharp) this.keepInside(this.sharp, turnShift, tiltShift);
+    this.camera.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), this.yaw + turnShift);
+    this.camera.rotateX(this.pitch + tiltShift);
     this.renderer.render(this.scene, this.camera);
     const w = this.host.clientWidth;
     const h = this.host.clientHeight;
@@ -118,6 +127,28 @@ export class Room {
       point.set(...p).project(this.camera);
       return { x: (point.x * 0.5 + 0.5) * w, y: (-point.y * 0.5 + 0.5) * h, seen: point.z < 1 && Math.abs(point.x) < 1.15 && Math.abs(point.y) < 1.15 };
     });
+  }
+
+  /**
+   * Stop a turn where the edge of the view would leave the sharp part of the room. A stop that
+   * already faces past the edge keeps its view; you can only turn back from it.
+   */
+  private keepInside(sharp: { half: number; axis: number }, turnShift: number, tiltShift: number) {
+    const halfHigh = (this.camera.fov * Math.PI) / 360;
+    const halfWide = Math.atan(Math.tan(halfHigh) * this.camera.aspect);
+    const ahead = this.to.clone().sub(this.camera.position);
+    const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+    const baseTurn = wrap(Math.atan2(-ahead.x, -ahead.z) - sharp.axis) + turnShift;
+    const turnLimit = Math.max(0, sharp.half - halfWide);
+    const turn = baseTurn + this.yaw;
+    const keptTurn = THREE.MathUtils.clamp(turn, Math.min(-turnLimit, baseTurn), Math.max(turnLimit, baseTurn));
+    this.yaw += keptTurn - turn;
+    // Up and down: the photo saw about 34° above and below eye level; the ceiling and floor past that are guessed.
+    const baseTilt = Math.atan2(ahead.y, Math.hypot(ahead.x, ahead.z)) + tiltShift;
+    const tiltLimit = 0.6 - halfHigh;
+    const tilt = baseTilt + this.pitch;
+    const keptTilt = THREE.MathUtils.clamp(tilt, Math.min(-tiltLimit, baseTilt), Math.max(tiltLimit, baseTilt));
+    this.pitch += keptTilt - tilt;
   }
 
   dispose() {

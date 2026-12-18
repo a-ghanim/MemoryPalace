@@ -52,7 +52,7 @@ export default function LociApp() {
   useEffect(() => {
     const target = screen === "walk" ? ready[stop] : screen === "recall" ? asking : null;
     if (target?.at && target.from) stage.current?.go(target.from, target.at, false, true);
-    else if (screen === "home" || screen === "make") stage.current?.go(place.door.from, place.door.to);
+    else if (screen === "home" || screen === "make") stage.current?.go(place.door.from, place.door.to, false, "panel");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [screen, stop, asking?.id, palace?.id]);
 
@@ -80,7 +80,7 @@ export default function LociApp() {
 
   return (
     <div className="loci">
-      <Stage ref={stage} url={place.url} upright={place.upright} pins={pins} start={place.door} onTap={screen === "place" ? (at) => placing.current?.(at) : undefined} />
+      <Stage ref={stage} url={place.url} upright={place.upright} sharp={place.sharp} pins={pins} start={place.door} onTap={screen === "place" ? (at) => placing.current?.(at) : undefined} />
       <Bar palace={palace} screen={screen} />
       {screen === "home" && <Home onScience={() => setScience(true)} onAccount={() => setAccount(true)} onPlaces={() => setPlaces(true)} />}
       {screen === "make" && <Make />}

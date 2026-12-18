@@ -10,6 +10,12 @@ export interface Place {
   credit: string;
   /** How far you can step from where the scene was captured before it smears. */
   reach: number;
+  /**
+   * Half the angle, around the way the photo looked, in which the room is sharp. Turning further
+   * shows what Atlas imagined behind the photo, which smears, so the view stops there. Left out
+   * when the room was made from photos all the way round.
+   */
+  sharp?: number;
   /** Stored the right way up, as Atlas builds them. The Spark sample scenes are stored with y pointing down. */
   upright?: boolean;
 }
@@ -28,6 +34,8 @@ export const SAMPLE: Place = {
   door: { from: [0, 1.35, -1], to: [0, 1.25, -5] },
   credit: "Room by World Labs Atlas, from an AI-generated picture",
   reach: 1.6,
+  // Turned by hand in the browser on 18 Dec: the near table to the right smears from about 55°.
+  sharp: 0.92,
   upright: true,
 };
 
@@ -76,6 +84,8 @@ const fromMade = (made: MadePlace): Place => ({
   door: made.door ?? { from: [0, 1.6, 0], to: [0, 1.6, -1] },
   credit: made.mine && !made.shared ? "Made from your photo with World Labs Atlas" : "Made from photos with World Labs Atlas",
   reach: 1.2,
+  // A visitor's room is made from one photo, so it is sharp only around it, like the sample.
+  sharp: made.mine && !made.shared ? 0.92 : undefined,
   upright: true,
 });
 
