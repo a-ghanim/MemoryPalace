@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { check, isDue, placed, splitPlainly, type Mark, type Memory, type Palace, type Vec } from "./model";
-import { allPlaces, placeOf, SAMPLE, shrink, useMadePlaces, type MadePlace } from "./places";
+import { allPlaces, isWorking, placeOf, SAMPLE, shrink, useMadePlaces, type MadePlace } from "./places";
 import { Stage, type Pin, type StageHandle } from "./Stage";
 import { standFor } from "./starters";
 import { useOpenPalace, usePalaces } from "./store";
@@ -28,7 +28,21 @@ export default function LociApp() {
   const [science, setScience] = useState(false);
   const [account, setAccount] = useState(false);
   useEffect(startSync, []);
-  useEffect(() => void useMadePlaces.getState().load(), []);
+  const userId = useAuth((s) => s.user?.id);
+  // Your own rooms come with your account, so they are fetched again when it changes.
+  useEffect(() => void useMadePlaces.getState().load(), [userId]);
+  // While Atlas works on one of yours, ask now and then, sheet open or not; each ask moves it on.
+  const waiting = made.some((m) => m.mine && isWorking(m));
+  useEffect(() => {
+    if (!waiting) return;
+    const t = setInterval(async () => {
+      for (const m of useMadePlaces.getState().made.filter((m) => m.mine && isWorking(m))) {
+        await fetch(`/api/places/${m.id}`).catch(() => null);
+      }
+      await useMadePlaces.getState().load();
+    }, 10_000);
+    return () => clearInterval(t);
+  }, [waiting]);
   const [places, setPlaces] = useState(false);
 
   const ready = palace ? placed(palace) : [];
@@ -101,7 +115,7 @@ function Bar({ palace, screen }: { palace: Palace | null; screen: string }) {
 }
 
 function Home({ onScience, onAccount, onPlaces }: { onScience: () => void; onAccount: () => void; onPlaces: () => void }) {
-  const canMake = useMadePlaces((s) => s.canMake);
+  const role = useMadePlaces((s) => s.role);
   const { palaces, open, addStarter, remove } = usePalaces();
   const user = useAuth((s) => s.user);
   const make = () => usePalaces.setState({ screen: "make", openId: null });
@@ -152,7 +166,7 @@ function Home({ onScience, onAccount, onPlaces }: { onScience: () => void; onAcc
         {!palaces.some((p) => p.name === "The twelve cranial nerves") && (
           <button className="btn is-quiet" onClick={() => open(addStarter(), "walk")}>Try: the twelve cranial nerves</button>
         )}
-        {canMake && <button className="btn is-quiet" onClick={onPlaces}>Your places</button>}
+        {role && <button className="btn is-quiet" onClick={onPlaces}>{role === "owner" ? "Your places" : "Make a room from your photo"}</button>}
       </div>
       {palaces.length > 0 && (
         <p className="home-foot">
@@ -475,38 +489,30 @@ function Done({ palace, got, missed }: { palace: Palace; got: number; missed: nu
 }
 
 function Places({ onClose }: { onClose: () => void }) {
-  const { made, load } = useMadePlaces();
+  const { made, load, role, canMake, limit } = useMadePlaces();
+  const owner = role === "owner";
+  const mine = made.filter((m) => m.mine);
   const [name, setName] = useState("");
   const [quality, setQuality] = useState<"draft" | "full">("draft");
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
-  const working = (m: MadePlace) => m.state === "posing" || m.state === "imagining" || m.state === "building";
-  const waiting = made.some(working);
-
-  // While Atlas works, ask now and then; each ask moves it on.
-  useEffect(() => {
-    if (!waiting) return;
-    const t = setInterval(async () => {
-      for (const m of useMadePlaces.getState().made.filter(working)) {
-        await fetch(`/api/places/${m.id}`).catch(() => null);
-      }
-      await load();
-    }, 10_000);
-    return () => clearInterval(t);
-  }, [waiting, load]);
 
   const send = async () => {
     setError("");
     try {
-      setBusy("Shrinking photos…");
+      if (!owner) {
+        setBusy("Getting ready…");
+        await useAuth.getState().ensureUser(); // your room belongs to you, as a guest until you pick a name
+      }
+      setBusy(owner ? "Shrinking photos…" : "Shrinking the photo…");
       const shrunk = [];
-      for (const file of files.slice(0, quality === "draft" ? 32 : 64)) shrunk.push(await shrink(file));
-      setBusy("Sending to World Labs…");
+      for (const file of files.slice(0, owner ? (quality === "draft" ? 32 : 64) : 1)) shrunk.push(await shrink(file));
+      setBusy(owner ? "Sending to World Labs…" : "Checking the photo…");
       const portrait = shrunk.filter((s) => s.portrait).length > shrunk.length / 2;
       const reply = await fetch("/api/places", {
         method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ name: name.trim() || "My room", quality, portrait, images: shrunk.map((s) => s.data) }),
+        body: JSON.stringify({ name: name.trim() || "My room", quality: owner ? quality : "draft", portrait, images: shrunk.map((s) => s.data) }),
       });
       const body = await reply.json().catch(() => ({}));
       if (!reply.ok) throw new Error(body.error ?? "That didn't go through.");
@@ -525,27 +531,38 @@ function Places({ onClose }: { onClose: () => void }) {
   return (
     <div className="sheet" role="dialog" aria-modal="true" aria-labelledby="places-title" onClick={onClose}>
       <div className="sheet-body is-narrow" onClick={(e) => e.stopPropagation()}>
-        <h1 id="places-title">Your places</h1>
-        <p className="panel-help">One photo of a place you love is enough: World Labs Atlas builds the room around it, sharp where the photo looks and softer behind you. For the whole room in detail, walk slowly round it and take 15 to 30 photos, each overlapping the last. Everyone who visits this site can walk the rooms you make.</p>
-        {made.length > 0 && (
+        <h1 id="places-title">{owner ? "Your places" : "A room from your photo"}</h1>
+        {owner ? (
+          <p className="panel-help">One photo of a place you love is enough: World Labs Atlas builds the room around it, sharp where the photo looks and softer behind you. For the whole room in detail, walk slowly round it and take 15 to 30 photos, each overlapping the last. Everyone who visits this site can walk the rooms you make.</p>
+        ) : (
+          <p className="panel-help">One photo of a place you know is enough: your kitchen, a street, a grandparent's house. World Labs Atlas builds a room around it, sharp where the photo looks and softer behind you, and you pin your palace in it. Only you can walk it. One room a day.</p>
+        )}
+        {mine.length > 0 && (
           <ul className="list">
-            {made.map((m) => (
+            {mine.map((m) => (
               <li key={m.id} className="row"><div className="row-main"><div className="row-name">{m.name}</div><div className="row-meta">{status(m)}{m.note ? ` · ${m.note}` : ""}</div></div></li>
             ))}
           </ul>
         )}
         <label className="field"><span>Name</span><input value={name} onChange={(e) => setName(e.target.value)} placeholder="My kitchen" maxLength={60} /></label>
-        <label className="field"><span>Photos</span><input type="file" accept="image/jpeg,image/png,image/heic,image/*" multiple onChange={(e) => setFiles([...(e.target.files ?? [])])} /></label>
-        <fieldset className="choice">
-          <legend>Quality</legend>
-          <label><input type="radio" checked={quality === "draft"} onChange={() => setQuality("draft")} /> Draft: about 30 seconds, $0.50</label>
-          <label><input type="radio" checked={quality === "full"} onChange={() => setQuality("full")} /> Full: about 20 minutes, $5</label>
-        </fieldset>
-        <p className="panel-help is-small">Prices are World Labs', charged to your Atlas account. Your photos go to World Labs and stay in your Atlas project until you delete them there.</p>
+        <label className="field"><span>{owner ? "Photos" : "Photo"}</span><input type="file" accept="image/jpeg,image/png,image/heic,image/*" multiple={owner} onChange={(e) => setFiles([...(e.target.files ?? [])])} /></label>
+        {owner ? (
+          <>
+            <fieldset className="choice">
+              <legend>Quality</legend>
+              <label><input type="radio" checked={quality === "draft"} onChange={() => setQuality("draft")} /> Draft: about 30 seconds, $0.50</label>
+              <label><input type="radio" checked={quality === "full"} onChange={() => setQuality("full")} /> Full: about 20 minutes, $5</label>
+            </fieldset>
+            <p className="panel-help is-small">Prices are World Labs', charged to your Atlas account. Your photos go to World Labs and stay in your Atlas project until you delete them there.</p>
+          </>
+        ) : (
+          <p className="panel-help is-small">Use a photo you took. Claude checks it first and turns down portraits, anything sexual, violent or hateful, and things that aren't places. Then it goes to World Labs, which keeps it in this site's Atlas project. Building takes a few minutes.</p>
+        )}
+        {limit && <p className="note">{limit}</p>}
         {error && <p className="note" role="alert">{error}</p>}
         <div className="panel-actions">
           <button className="btn is-quiet" onClick={onClose}>Close</button>
-          <button className="btn is-go" disabled={files.length < 1 || Boolean(busy)} onClick={send}>{busy || (files.length === 1 ? "Make it from 1 photo" : `Make it from ${files.length} photos`)}</button>
+          <button className="btn is-go" disabled={files.length < 1 || Boolean(busy) || !canMake} onClick={send}>{busy || (owner ? (files.length === 1 ? "Make it from 1 photo" : `Make it from ${files.length} photos`) : "Make the room")}</button>
         </div>
       </div>
     </div>

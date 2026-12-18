@@ -40,20 +40,33 @@ export interface MadePlace {
   note?: string;
   /** Where the first photo was taken, as the server works it out. */
   door?: { from: Vec; to: Vec } | null;
+  /** Made by whoever is looking. */
+  mine?: boolean;
+  /** The site owner's, which everybody can walk. A visitor's own room is theirs alone. */
+  shared?: boolean;
 }
 
-/** Places made from the site owner's photos, which everyone can walk. */
-export const useMadePlaces = create<{ canMake: boolean; made: MadePlace[]; load: () => Promise<void> }>((set) => ({
+export type MakerRole = "owner" | "visitor" | null;
+
+/**
+ * Places made with World Labs Atlas: the site owner's, which everyone can walk, and your own.
+ * The owner makes them from many photos; a visitor makes one a day from one photo.
+ */
+export const useMadePlaces = create<{ canMake: boolean; role: MakerRole; limit: string | null; made: MadePlace[]; load: () => Promise<void> }>((set) => ({
   canMake: false,
+  role: null,
+  limit: null,
   made: [],
   load: async () => {
     const reply = await fetch("/api/places").catch(() => null);
     if (reply?.ok) {
       const body = await reply.json();
-      set({ canMake: body.canMake, made: body.places });
+      set({ canMake: body.canMake, role: body.role ?? null, limit: body.limit ?? null, made: body.places });
     }
   },
 }));
+
+export const isWorking = (m: MadePlace) => m.state === "posing" || m.state === "imagining" || m.state === "building";
 
 const fromMade = (made: MadePlace): Place => ({
   id: `atlas:${made.id}`,
@@ -61,7 +74,7 @@ const fromMade = (made: MadePlace): Place => ({
   url: `/api/places/${made.id}/room.spz`,
   // Where the first photo was taken; the origin, looking ahead, if the server didn't say.
   door: made.door ?? { from: [0, 1.6, 0], to: [0, 1.6, -1] },
-  credit: "Made from photos with World Labs Atlas",
+  credit: made.mine && !made.shared ? "Made from your photo with World Labs Atlas" : "Made from photos with World Labs Atlas",
   reach: 1.2,
   upright: true,
 });

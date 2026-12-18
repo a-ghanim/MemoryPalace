@@ -32,9 +32,11 @@ interface GenerateOptions {
   maxTokens?: number;
   /** Filled in with the tokens spent, for anyone keeping count. */
   used?: Usage;
+  /** A JPEG to look at, as base64 without the data: prefix. */
+  image?: string;
 }
 
-export async function generateText({ system, prompt, care = "quick", maxTokens = 8_000, used }: GenerateOptions): Promise<string> {
+export async function generateText({ system, prompt, care = "quick", maxTokens = 8_000, used, image }: GenerateOptions): Promise<string> {
   if (!aiConfigured()) throw new Error("AI service not configured");
   client ??= new Anthropic({ apiKey: process.env.AI_API_KEY });
 
@@ -48,7 +50,14 @@ export async function generateText({ system, prompt, care = "quick", maxTokens =
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
       system,
-      messages: [{ role: "user", content: prompt }],
+      messages: [
+        {
+          role: "user",
+          content: image
+            ? [{ type: "image", source: { type: "base64", media_type: "image/jpeg", data: image } }, { type: "text", text: prompt }]
+            : prompt,
+        },
+      ],
     },
     { signal: AbortSignal.timeout(TIMEOUT_MS) },
   );
@@ -117,4 +126,38 @@ export async function generateJson<T = any>(options: GenerateOptions): Promise<T
     if (!/valid JSON|empty response/.test((error as Error).message)) throw error;
     return parseJsonReply<T>(await generateText(options));
   }
+}
+
+const PHOTO_CHECK = `You check a photo before World Labs turns it into a 3D room that only the person who sent it can walk.
+Reply with JSON only: {"ok": true}, or {"ok": false, "why": "<reason>"} with one of these reasons:
+- "sexual": nudity or sexual content of any kind.
+- "violence": gore, injury, a dead body, or a weapon aimed at someone.
+- "hate": hate symbols or slogans.
+- "person": a person or people are the main subject, as in a portrait or a selfie. People small in a wider scene are fine.
+- "not-a-place": not a place at all, such as a screenshot, a document, or a close-up of an object or an animal.
+Anything else is ok: any room, building, street, garden or landscape, photographed or drawn.`;
+
+const DECLINED: Record<string, string> = {
+  sexual: "This photo can't be used: it looks sexual or shows nudity.",
+  violence: "This photo can't be used: it shows violence or injury.",
+  hate: "This photo can't be used: it shows a hate symbol.",
+  person: "Use a photo of a place, not of a person.",
+  "not-a-place": "Use a photo of a place: a room, a building, a street or a garden.",
+};
+
+/**
+ * Looks at a visitor's photo before it goes to World Labs. Anything unclear is turned down:
+ * a reply that can't be read, or a refusal to look, counts as a no.
+ */
+export async function checkPhoto(dataUrl: string): Promise<{ ok: true } | { ok: false; why: string }> {
+  const image = dataUrl.replace(/^data:image\/jpeg;base64,/, "");
+  let verdict: { ok?: unknown; why?: unknown };
+  try {
+    verdict = await generateJson({ system: PHOTO_CHECK, prompt: "Check this photo.", image, care: "quick", maxTokens: 200 });
+  } catch (error) {
+    if ((error as Error).message === "The AI declined to write this") return { ok: false, why: "This photo can't be used." };
+    throw error;
+  }
+  if (verdict.ok === true) return { ok: true };
+  return { ok: false, why: DECLINED[String(verdict.why)] ?? "This photo can't be used." };
 }

@@ -68,14 +68,16 @@ The limit is stated too. A large review rated imagery for learning long texts as
 ## How it is protected
 
 - Palaces live in the browser and are copied to the server, as a guest until you pick a name and password. Thirty palaces each. Another visitor cannot read or overwrite yours (tested).
-- Only the site's owner can make a room from photos, with their own Atlas key. Visitors can walk those rooms and cannot spend anything (tested: the endpoints refuse them). A stranger's upload is turned away before it is read: 30 MB refused in a hundredth of a second.
-- At Atlas's published prices a draft room is $0.50 and a full one $5. The app allows three a day.
+- Rooms cost real money at World Labs: $0.50 for a draft at published prices, plus a step with no published price, and $5 for a full room. The owner can make three a day from up to 64 photos, and everybody can walk them. A visitor can make one draft room a day from one photo, and the whole site three; each visitor's room is theirs alone.
+- Before a visitor's photo goes to World Labs, Claude looks at it and turns down anything sexual, violent or hateful, portraits, and things that are not places. An unclear answer counts as a no. Whether someone may send a photo, and has a room left today, is settled before the photo is read. If World Labs refuses the job, the visitor gets the room back.
+- Tested on 18 December against a stand-in for World Labs, so no credit was spent: a picture of a document was turned down and a room photo accepted; the room went through to ready; another visitor could neither open it nor load its file; the maker's second room that day was refused; a refusal at World Labs gave the room back; and the fourth room of the day across the site was refused.
 - Each visitor has daily allowances, and a burst limit of 90 changes a minute on top. Flooded on 18 December with 450 saves at once from one address, the server took 89 and refused the rest, so nobody can use up a day's allowance in a second, and a neighbour on another address saved normally throughout.
 
 ## What is not done
 
 - **No room has been made from Abdou's own photos yet.** The steps were tried by hand on 18 December from a single picture: Atlas placed it, imagined eleven views around it and built a draft room in a few minutes, $0.50 for the room plus a step with no published price. The front of the room was sharp; behind the viewer it was softer and invented. That run showed what the app now does: one photo is enough, Atlas's rooms come the right way up, and you arrive where the photo was taken, at eye height.
 - **The default room is AI-made, not a real place.** After many rejected attempts (a Halawa House courtyard, modern versions of it, painted and photographic), Abdou directed a picture of a sunny flat in an old European building, made with OpenAI's image model. Atlas built the room from that one picture on 18 December for $0.50, and the twelve-nerves example was re-pinned to things in it: the French press, the TV, the balcony doors. It is sharp toward the balcony; the wall behind you is Atlas's invention and softer. The app credits it as a room from an AI-generated picture.
+- **No visitor room has been made at World Labs itself yet.** The visitor's path was tested against a stand-in; the first real one will show what the unpriced step costs.
 - **Nobody but us has used it.** The checks so far are type checks, a production build, the whole loop in a browser on desktop and phone, and the server's refusals.
 - The 3D part is about 1 MB of code (compressed) and an 8 MB room, loaded after the page. On a slow phone that wait is real.
 - The cost of the two Claude calls per palace has not been measured.

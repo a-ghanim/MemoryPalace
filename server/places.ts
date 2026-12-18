@@ -1,38 +1,55 @@
 import express, { type Express, type NextFunction, type Request, type Response } from "express";
-import { and, desc, eq, gte } from "drizzle-orm";
+import { and, desc, eq, gte, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { places, users, type PlaceRow } from "@shared/schema";
+import { aiConfigured, checkPhoto } from "./ai";
 import { currentUser } from "./auth";
 import { db } from "./db";
+import { LimitReached, peek, refund, spend } from "./limits";
 
 /**
- * Your own place, from your photos, made by World Labs Atlas.
+ * Your own place, from your photos, made by World Labs Atlas with the site owner's key (WLT_API_KEY).
  *
- * Only the owner of this site can make one (OWNER_USERNAME), with their own Atlas key
- * (WLT_API_KEY), so visitors never spend anybody's credits. What the owner makes, everybody can
- * walk. Atlas poses the photos, then builds a Gaussian splat; this keeps where that has got to,
+ * The owner (OWNER_USERNAME) can make three a day from up to 64 photos, and everybody can walk
+ * them. A visitor can make one draft room a day from one photo, three a day across the site, and
+ * only they can walk it. Claude looks at a visitor's photo first and turns down anything sexual,
+ * violent or hateful, portraits, and things that are not places, so World Labs never gets them.
+ * Atlas poses the photos, then builds a Gaussian splat; this keeps where that has got to,
  * and moves it on each time the page asks. Nothing waits on a long request.
  *
  * One photo is enough. Atlas places it, imagines eleven views as if you walked in and turned
  * round, and builds the room from all twelve. What the photo shows comes out sharp; what is
  * behind you is invented, and softer.
  */
-const ATLAS = "https://api.atlas.worldlabs.ai/api/v2";
+// ATLAS_URL is only for tests against a stand-in; the live site talks to World Labs.
+const atlasUrl = () => process.env.ATLAS_URL ?? "https://api.atlas.worldlabs.ai/api/v2";
 const PER_DAY = 3;
 const DAY = 24 * 60 * 60 * 1000;
 
 const key = () => process.env.WLT_API_KEY ?? "";
 const owner = () => process.env.OWNER_USERNAME ?? "";
 
-function canMake(req: Request) {
-  const user = currentUser(req);
-  return Boolean(key() && owner() && user?.username && user.username === owner());
+type Role = "owner" | "visitor" | null;
+
+/** Who may make a room here. Visitors only while Claude is there to check their photo. */
+function roleOf(req: Request): Role {
+  if (!key()) return null;
+  if (owner() && currentUser(req)?.username === owner()) return "owner";
+  return aiConfigured() ? "visitor" : null;
+}
+
+/** The owner's account, whose places everybody can walk. */
+const ownerId = () => (owner() ? db.select({ id: users.id }).from(users).where(eq(users.username, owner())).get()?.id ?? null : null);
+
+/** Ready places of the owner's are for everybody; any other place only for whoever made it. */
+function canSee(req: Request, place: PlaceRow) {
+  return place.userId === currentUser(req)?.id || (place.state === "ready" && place.userId === ownerId());
 }
 
 class AtlasError extends Error {}
 
 async function atlas(path: string, body?: object, idempotency?: string) {
-  const reply = await fetch(`${ATLAS}${path}`, {
+  const reply = await fetch(`${atlasUrl()}${path}`, {
     method: body ? "POST" : "GET",
     headers: { "WLT-Api-Key": key(), "content-type": "application/json", ...(idempotency ? { "Idempotency-Key": idempotency } : {}) },
     body: body ? JSON.stringify(body) : undefined,
@@ -161,30 +178,73 @@ const makeInput = z.object({
 });
 
 export function registerPlaces(app: Express) {
-  // Everyone can walk the owner's places; only the owner sees ones that aren't ready.
+  // The owner's ready places, and your own in any state.
   app.get("/api/places", (req, res) => {
-    const me = canMake(req);
-    const rows = db
-      .select({ place: places })
-      .from(places)
-      .innerJoin(users, eq(users.id, places.userId))
-      .where(eq(users.username, owner() || "\u0000"))
-      .orderBy(desc(places.createdAt))
-      .all()
-      .map((row) => row.place)
-      .filter((place) => me || place.state === "ready");
-    res.json({ canMake: me, places: rows.map(shown) });
+    const role = roleOf(req);
+    const me = currentUser(req)?.id;
+    const theOwner = ownerId();
+    const ids = [theOwner, me].filter((id): id is string => Boolean(id));
+    const rows = ids.length
+      ? db.select().from(places).where(inArray(places.userId, ids)).orderBy(desc(places.createdAt)).all().filter((place) => canSee(req, place))
+      : [];
+    let limit: string | null = null;
+    if (role === "visitor") {
+      try {
+        peek(req, "room");
+        peek(req, "check");
+      } catch (error) {
+        limit = (error as Error).message;
+      }
+    }
+    res.json({
+      canMake: role !== null && !limit,
+      role,
+      limit,
+      places: rows.map((place) => ({ ...shown(place), mine: place.userId === me, shared: place.userId === theOwner })),
+    });
   });
 
-  // Only the owner's photos are read: anyone else is turned away before the body is.
-  const ownerOnly = (req: Request, res: Response, next: NextFunction) =>
-    canMake(req) ? next() : void res.status(403).json({ error: "Only the owner of this site can make places." });
-  app.post("/api/places", ownerOnly, express.json({ limit: "40mb" }), async (req, res) => {
+  // Who may send photos is settled before the photos are read; a visitor's body is kept small.
+  const gate = (req: Request, res: Response, next: NextFunction) => {
+    const role = roleOf(req);
+    if (!role) return void res.status(403).json({ error: "Making rooms isn't open on this site right now." });
+    if (!currentUser(req)) return void res.status(401).json({ error: "Reload the page, then try again." });
+    if (role === "visitor") {
+      try {
+        peek(req, "room");
+        peek(req, "check");
+      } catch (error) {
+        return void res.status(429).json({ error: (error as Error).message });
+      }
+    }
+    res.locals.role = role;
+    next();
+  };
+  const ownersPhotos = express.json({ limit: "40mb" });
+  const onePhoto = express.json({ limit: "4mb" });
+  const body = (req: Request, res: Response, next: NextFunction) => (res.locals.role === "owner" ? ownersPhotos : onePhoto)(req, res, next);
+
+  app.post("/api/places", gate, body, async (req, res) => {
+    const role = res.locals.role as "owner" | "visitor";
     const input = makeInput.safeParse(req.body);
     if (!input.success) return void res.status(400).json({ error: "Send 1 to 64 JPEG photos." });
     const user = currentUser(req)!;
-    const today = db.select({ id: places.id }).from(places).where(and(eq(places.userId, user.id), gte(places.createdAt, new Date(Date.now() - DAY)))).all();
-    if (today.length >= PER_DAY) return void res.status(429).json({ error: `You've made ${PER_DAY} places today. Try tomorrow.` });
+
+    if (role === "visitor") {
+      if (input.data.images.length !== 1 || input.data.quality !== "draft") return void res.status(400).json({ error: "Send one photo for a draft room." });
+      try {
+        spend(req, "check");
+        const verdict = await checkPhoto(input.data.images[0]);
+        if (!verdict.ok) return void res.status(422).json({ error: verdict.why });
+        spend(req, "room");
+      } catch (error) {
+        if (error instanceof LimitReached) return void res.status(429).json({ error: error.message });
+        return void res.status(503).json({ error: "Couldn't check this photo just now. Try again later." });
+      }
+    } else {
+      const today = db.select({ id: places.id }).from(places).where(and(eq(places.userId, user.id), gte(places.createdAt, new Date(Date.now() - DAY)))).all();
+      if (today.length >= PER_DAY) return void res.status(429).json({ error: `You've made ${PER_DAY} places today. Try tomorrow.` });
+    }
 
     const id = crypto.randomUUID();
     try {
@@ -198,17 +258,20 @@ export function registerPlaces(app: Express) {
         `${id}:pose`,
       );
       const place = db.insert(places).values({ id, userId: user.id, name: input.data.name, quality: input.data.quality, state: "posing", operation: op.id }).returning().get();
-      res.status(201).json(shown(place));
+      res.status(201).json({ ...shown(place), mine: true, shared: role === "owner" });
     } catch (error) {
+      if (role === "visitor") refund(req, "room"); // World Labs never started it
       res.status(502).json({ error: error instanceof AtlasError ? error.message : "World Labs didn't answer. Try again later." });
     }
   });
 
   app.get("/api/places/:id", async (req, res) => {
     const place = db.select().from(places).where(eq(places.id, String(req.params.id))).get();
-    if (!place || (place.state !== "ready" && !canMake(req))) return void res.status(404).json({ error: "Place not found" });
+    if (!place || !canSee(req, place)) return void res.status(404).json({ error: "Place not found" });
+    // Only whoever made it moves it on, so a visitor's room advances on their own page's asks.
+    const mine = place.userId === currentUser(req)?.id;
     try {
-      res.json(shown(canMake(req) ? await advance(place) : place));
+      res.json(shown(mine ? await advance(place) : place));
     } catch (error) {
       res.json({ ...shown(place), note: error instanceof AtlasError ? error.message : "Couldn't reach World Labs just now." });
     }
@@ -217,13 +280,14 @@ export function registerPlaces(app: Express) {
   // The room itself, fetched fresh from Atlas each time; its links last 15 minutes.
   app.get("/api/places/:id/room.spz", async (req: Request, res: Response) => {
     const place = db.select().from(places).where(eq(places.id, String(req.params.id))).get();
-    if (!place?.splat || place.state !== "ready") return void res.status(404).json({ error: "Place not found" });
+    if (!place?.splat || place.state !== "ready" || !canSee(req, place)) return void res.status(404).json({ error: "Place not found" });
+    const shared = place.userId === ownerId();
     try {
       const { readUrl } = await atlas(`/assets/${place.splat}:createReadUrl`, {});
       const file = await fetch(readUrl);
       if (!file.ok || !file.body) throw new AtlasError("missing");
       res.setHeader("content-type", "application/octet-stream");
-      res.setHeader("cache-control", "public, max-age=86400, immutable");
+      res.setHeader("cache-control", `${shared ? "public" : "private"}, max-age=86400, immutable`);
       const reader = file.body.getReader();
       for (let part = await reader.read(); !part.done; part = await reader.read()) res.write(part.value);
       res.end();
