@@ -93,7 +93,10 @@ const ROMAN = /^(?=[ivxlc]+$)c{0,3}(xc|xl|l?x{0,3})(ix|iv|v?i{0,3})$/;
 export function check(typed: string, answer: string): boolean | null {
   const said = plain(typed);
   if (!said) return null;
-  const words = plain(answer).split(" ").filter((word) => word && !ROMAN.test(word));
+  const all = plain(answer).split(" ").filter(Boolean);
+  // An answer that is only a numeral, like the key of "C", is kept: there is nothing else to match.
+  const words = all.filter((word) => !ROMAN.test(word));
+  if (!words.length) words.push(...all);
   if (!words.length) return null;
   if (words.every((word) => /^\d+$/.test(word))) return said.replace(/\D/g, "") === words.join("");
   const heard = said.split(" ");
