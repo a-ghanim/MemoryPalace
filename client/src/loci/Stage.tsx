@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { Vec } from "./model";
 import type { Room } from "./room";
 
@@ -19,14 +19,21 @@ export interface StageHandle {
  * The room, filling the window, with pins laid over it. Drag to look around. A tap that is not a
  * drag is passed on with the point in the room it landed on.
  */
-export const Stage = forwardRef<StageHandle, { url: string; upright?: boolean; sharp?: number; pins: Pin[]; onTap?: (at: Vec, x: number, y: number) => void; start: { from: Vec; to: Vec } }>(
-  function Stage({ url, upright, sharp, pins, onTap, start }, ref) {
+export const Stage = forwardRef<StageHandle, { url: string; upright?: boolean; sharp?: number; poster?: string; pins: Pin[]; onTap?: (at: Vec, x: number, y: number) => void; start: { from: Vec; to: Vec } }>(
+  function Stage({ url, upright, sharp, poster, pins, onTap, start }, ref) {
     const host = useRef<HTMLDivElement>(null);
     const room = useRef<Room | null>(null);
     const nodes = useRef(new Map<string, HTMLDivElement>());
     const pinsRef = useRef(pins);
     pinsRef.current = pins;
     const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
+    // The cover fades out once the room is ready, then goes.
+    const [covered, setCovered] = useState(true);
+    useEffect(() => {
+      if (state !== "ready") return setCovered(true);
+      const t = setTimeout(() => setCovered(false), 500);
+      return () => clearTimeout(t);
+    }, [state]);
     const queued = useRef<{ from: Vec; to: Vec; jump?: boolean; framed?: boolean | "panel" }>({ ...start, jump: true });
 
     useImperativeHandle(ref, () => ({
@@ -66,6 +73,8 @@ export const Stage = forwardRef<StageHandle, { url: string; upright?: boolean; s
           };
           return made.ready;
         })
+        // Wait for the room's first frames to be drawn before the cover goes.
+        .then(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
         .then(() => !gone && setState("ready"))
         .catch((error) => {
           console.error(error);
@@ -88,6 +97,7 @@ export const Stage = forwardRef<StageHandle, { url: string; upright?: boolean; s
           onPointerDown={(event) => {
             press.current = { x: event.clientX, y: event.clientY, moved: false, id: event.pointerId };
             (event.target as HTMLElement).setPointerCapture?.(event.pointerId);
+            room.current?.hold(true);
           }}
           onPointerMove={(event) => {
             const p = press.current;
@@ -99,9 +109,14 @@ export const Stage = forwardRef<StageHandle, { url: string; upright?: boolean; s
             p.x = event.clientX;
             p.y = event.clientY;
           }}
+          onPointerCancel={() => {
+            press.current = null;
+            room.current?.hold(false);
+          }}
           onPointerUp={(event) => {
             const p = press.current;
             press.current = null;
+            room.current?.hold(false);
             if (!p || p.moved || !onTap || !room.current) return;
             const at = room.current.pick(event.clientX, event.clientY);
             if (at) onTap(at, event.clientX, event.clientY);
@@ -119,9 +134,15 @@ export const Stage = forwardRef<StageHandle, { url: string; upright?: boolean; s
             </div>
           ))}
         </div>
-        {state !== "ready" && (
-          <div className="stage-cover" role="status">
-            {state === "loading" ? "Opening the room…" : "This room didn't open. It needs WebGL 2; try another browser."}
+        {covered && (
+          <div
+            className={`stage-cover${poster ? " has-poster" : ""}${state === "ready" ? " is-leaving" : ""}`}
+            style={poster ? ({ "--poster": `url("${poster}")` } as CSSProperties) : undefined}
+            role="status"
+          >
+            <span className="stage-cover-text">
+              {state === "loading" ? "Opening the room…" : state === "failed" ? "This room didn't open. It needs WebGL 2; try another browser." : ""}
+            </span>
           </div>
         )}
       </div>

@@ -188,18 +188,21 @@ export function registerPlaces(app: Express) {
       ? db.select().from(places).where(inArray(places.userId, ids)).orderBy(desc(places.createdAt)).all().filter((place) => canSee(req, place))
       : [];
     let limit: string | null = null;
+    let limitWho: "you" | "everyone" | null = null;
     if (role === "visitor") {
       try {
         peek(req, "room");
         peek(req, "check");
       } catch (error) {
         limit = (error as Error).message;
+        limitWho = error instanceof LimitReached ? error.who : "everyone";
       }
     }
     res.json({
       canMake: role !== null && !limit,
       role,
       limit,
+      limitWho,
       places: rows.map((place) => ({ ...shown(place), mine: place.userId === me, shared: place.userId === theOwner })),
     });
   });

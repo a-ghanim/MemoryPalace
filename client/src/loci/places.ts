@@ -16,6 +16,8 @@ export interface Place {
    * when the room was made from photos all the way round.
    */
   sharp?: number;
+  /** The picture the room was made from, shown blurred while the room opens. */
+  poster?: string;
   /** Stored the right way up, as Atlas builds them. The Spark sample scenes are stored with y pointing down. */
   upright?: boolean;
 }
@@ -31,8 +33,10 @@ export const SAMPLE: Place = {
   id: "sunny-flat",
   name: "Sunny flat",
   url: "/sample/flat.spz",
-  door: { from: [0, 1.35, -1], to: [0, 1.25, -5] },
+  // Aimed between the soft sofa in the foreground and the guessed ceiling, both just out of view.
+  door: { from: [0, 1.35, -1], to: [0, 1.3, -5] },
   credit: "Room by World Labs Atlas, from an AI-generated picture",
+  poster: "/sample/flat-poster.jpg",
   reach: 1.6,
   // Turned by hand in the browser on 18 Dec: the near table to the right smears from about 55°.
   sharp: 0.92,
@@ -60,16 +64,20 @@ export type MakerRole = "owner" | "visitor" | null;
  * Places made with World Labs Atlas: the site owner's, which everyone can walk, and your own.
  * The owner makes them from many photos; a visitor makes one a day from one photo.
  */
-export const useMadePlaces = create<{ canMake: boolean; role: MakerRole; limit: string | null; made: MadePlace[]; load: () => Promise<void> }>((set) => ({
+export const useMadePlaces = create<{ canMake: boolean; role: MakerRole; limit: string | null; limitWho: "you" | "everyone" | null; made: MadePlace[]; preferred: string | null; prefer: (id: string | null) => void; load: () => Promise<void> }>((set) => ({
   canMake: false,
   role: null,
   limit: null,
+  limitWho: null,
   made: [],
+  /** The room New palace starts on, set by "Make a palace in it". */
+  preferred: null,
+  prefer: (id) => set({ preferred: id }),
   load: async () => {
     const reply = await fetch("/api/places").catch(() => null);
     if (reply?.ok) {
       const body = await reply.json();
-      set({ canMake: body.canMake, role: body.role ?? null, limit: body.limit ?? null, made: body.places });
+      set({ canMake: body.canMake, role: body.role ?? null, limit: body.limit ?? null, limitWho: body.limitWho ?? null, made: body.places });
     }
   },
 }));

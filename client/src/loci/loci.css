@@ -18,7 +18,14 @@
 .stage-room { touch-action: none; cursor: grab; }
 .stage-room:active { cursor: grabbing; }
 .stage-room canvas { display: block; }
-.stage-cover { position: absolute; inset: 0; display: grid; place-items: center; background: var(--ink); color: var(--muted); font-size: 15px; }
+.stage-cover { position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; background: var(--ink); color: var(--muted); font-size: 15px; transition: opacity 0.45s ease; }
+/* While the room opens, the picture it was made from stands in for it, blurred. */
+.stage-cover.has-poster::before { content: ""; position: absolute; inset: -40px; background: var(--poster) center / cover no-repeat; filter: blur(18px) brightness(0.85); }
+.stage-cover-text { position: relative; padding: 7px 12px; border-radius: 10px; background: var(--ink-soft); }
+.stage-cover-text:empty { display: none; }
+.stage-cover.is-leaving { opacity: 0; pointer-events: none; }
+@media (max-width: 640px) { .stage-cover { place-items: start center; padding-top: 18vh; } }
+@media (prefers-reduced-motion: reduce) { .stage-cover { transition: none; } }
 .pins { position: absolute; inset: 0; pointer-events: none; }
 .credit { position: absolute; right: 14px; bottom: 8px; font-size: 11px; color: rgb(251 247 238 / 0.7); text-shadow: 0 1px 2px rgb(0 0 0 / 0.6); pointer-events: none; }
 
@@ -148,3 +155,52 @@ button.step { cursor: pointer; }
 .choice label { display: flex; gap: 8px; align-items: center; }
 .panel-help.is-small { font-size: 12.5px; }
 @media (max-width: 640px) { .row .btn.is-icon { padding: 8px 4px; } }
+
+/* A room from your photo */
+.under { display: contents; }
+.under.is-under { visibility: hidden; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.photo-slot { position: relative; display: grid; place-items: center; margin-top: 14px; aspect-ratio: 16 / 10; border-radius: 14px; overflow: hidden; background: rgb(251 247 238 / 0.08); box-shadow: inset 0 0 0 1.5px rgb(251 247 238 / 0.22); cursor: pointer; transition: box-shadow 0.15s, background-color 0.15s, transform 0.12s; }
+.photo-slot:hover { box-shadow: inset 0 0 0 1.5px rgb(251 247 238 / 0.4); }
+.photo-slot:has(input:focus-visible) { outline: 2px solid var(--paper); outline-offset: 2px; }
+.photo-slot:active { transform: translateY(1px); }
+.photo-slot.is-over { background: rgb(251 247 238 / 0.12); box-shadow: inset 0 0 0 1.5px var(--paper); }
+.photo-slot.is-off { opacity: 0.45; cursor: default; }
+.photo-slot:has(input:disabled) { cursor: default; transform: none; }
+.photo-slot.is-filled { display: block; aspect-ratio: auto; }
+.photo-slot img { display: block; width: 100%; height: auto; max-height: 340px; object-fit: cover; object-position: center; transition: opacity 0.2s; animation: photo-in 0.2s ease-out; }
+.photo-slot.is-working img { opacity: 0.55; }
+.slot-empty { display: grid; justify-items: center; gap: 3px; padding: 16px 20px; text-align: center; color: var(--paper); }
+.slot-empty svg { margin-bottom: 8px; color: rgb(251 247 238 / 0.7); }
+.slot-empty strong { font-size: 16px; line-height: 1.3; }
+.slot-sub { font-size: 14px; line-height: 1.4; color: var(--muted); }
+.chip { position: absolute; padding: 6px 12px; border-radius: 10px; background: var(--ink-soft); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font-size: 13px; font-weight: 700; line-height: 1.3; color: var(--paper); }
+.chip.is-pill { inset-block-end: 10px; inset-inline-end: 10px; }
+.chip.is-count { inset-block-start: 10px; inset-inline-end: 10px; }
+.chip.is-state { inset: 0; margin: auto; width: fit-content; height: fit-content; max-width: calc(100% - 24px); text-align: center; }
+.chip.is-busy { animation: chip-pulse 1.8s ease-in-out infinite; }
+.chip.is-ready { background: var(--paper); color: var(--ink); }
+.photo-slot:hover .chip.is-pill { filter: brightness(1.15); }
+.room-card { margin-top: 14px; padding: 18px; border-radius: 14px; background: rgb(251 247 238 / 0.08); }
+.room-card-name { font-size: 20px; font-weight: 700; line-height: 1.2; letter-spacing: -0.01em; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.room-card-state { margin-top: 4px; font-size: 14.5px; line-height: 1.4; color: var(--muted); }
+.room-card .btn { width: 100%; margin-top: 14px; }
+.sheet-body .list { max-height: 11.5rem; overflow: auto; margin-top: 16px; }
+.sheet-body .row .btn { flex: none; padding: 8px 12px; font-size: 14px; }
+.choice:disabled { opacity: 0.6; }
+@keyframes photo-in { from { opacity: 0; } }
+@keyframes chip-pulse { 50% { opacity: 0.6; } }
+@keyframes sheet-in { from { opacity: 0; } }
+@keyframes sheet-up { from { transform: translateY(100%); } }
+@media (max-width: 640px) {
+  .sheet.is-bottom { place-items: end stretch; padding: 0; background: rgb(10 9 12 / 0.72); animation: sheet-in 0.2s ease-out; }
+  .sheet.is-bottom .sheet-body { width: 100%; max-height: 88vh; max-height: 88dvh; padding: 22px 18px calc(18px + env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; overscroll-behavior: contain; animation: sheet-up 0.24s cubic-bezier(0.16, 1, 0.3, 1); }
+  .photo-slot { aspect-ratio: 4 / 3; }
+  .photo-slot.is-filled { aspect-ratio: auto; }
+  .photo-slot img { max-height: 42vh; max-height: 42dvh; }
+  .slot-drop { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet.is-bottom, .sheet.is-bottom .sheet-body, .photo-slot img, .chip.is-busy { animation: none; }
+  .photo-slot, .photo-slot img { transition: none; }
+}

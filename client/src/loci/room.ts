@@ -22,6 +22,8 @@ export class Room {
   private yaw = 0;
   private pitch = 0;
   private stopped = false;
+  /** A finger or the mouse is down on the room. Past the edge the view gives a little while held, and springs back after. */
+  private held = false;
   /** 1 when a card covers part of the screen, so the spot is framed beside it. */
   frameShift = 0;
   /** 1 when a panel covers the lower part of a tall screen, so the room is framed in the strip above it. */
@@ -82,6 +84,10 @@ export class Room {
     this.pitch = THREE.MathUtils.clamp(this.pitch - dy * k, -1.1, 1.1);
   }
 
+  hold(on: boolean) {
+    this.held = on;
+  }
+
   /** Where you are standing and looking now, to keep as a stop's view. */
   view(): { from: Vec; to: Vec } {
     const ahead = new THREE.Vector3();
@@ -114,11 +120,11 @@ export class Room {
     this.camera.lookAt(this.to);
     // Leave room for the card: the spot sits left of centre on a wide screen, above it on a tall one.
     const tall = this.host.clientHeight > this.host.clientWidth;
-    const turnShift = tall ? 0 : -0.16 * this.frameShift;
+    const turnShift = tall ? -0.08 * this.panelShift : -0.16 * this.frameShift;
     const tiltShift = tall ? -0.22 * this.frameShift - 0.4 * this.panelShift : 0;
-    if (this.sharp) this.keepInside(this.sharp, turnShift, tiltShift);
-    this.camera.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), this.yaw + turnShift);
-    this.camera.rotateX(this.pitch + tiltShift);
+    const [yaw, pitch] = this.sharp ? this.keepInside(this.sharp, turnShift, tiltShift) : [this.yaw, this.pitch];
+    this.camera.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), yaw + turnShift);
+    this.camera.rotateX(pitch + tiltShift);
     this.renderer.render(this.scene, this.camera);
     const w = this.host.clientWidth;
     const h = this.host.clientHeight;
@@ -130,25 +136,33 @@ export class Room {
   }
 
   /**
-   * Stop a turn where the edge of the view would leave the sharp part of the room. A stop that
-   * already faces past the edge keeps its view; you can only turn back from it.
+   * Keep the view inside the sharp part of the room. Turned past the edge while held, it gives a
+   * little, harder the further you push, and springs back when let go. A stop that already faces
+   * past the edge keeps its view; you can only turn back from it. Returns the turn and tilt to show.
    */
-  private keepInside(sharp: { half: number; axis: number }, turnShift: number, tiltShift: number) {
+  private keepInside(sharp: { half: number; axis: number }, turnShift: number, tiltShift: number): [number, number] {
     const halfHigh = (this.camera.fov * Math.PI) / 360;
     const halfWide = Math.atan(Math.tan(halfHigh) * this.camera.aspect);
     const ahead = this.to.clone().sub(this.camera.position);
     const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+    const give = 0.05;
+    const settle = (base: number, offset: number, lo: number, hi: number): [number, number] => {
+      const [low, high] = [Math.min(lo, base), Math.max(hi, base)];
+      let at = THREE.MathUtils.clamp(base + offset, low - 3 * give, high + 3 * give);
+      if (!this.held) at += (THREE.MathUtils.clamp(at, low, high) - at) * (this.calm ? 1 : 0.2);
+      const shown = at > high ? high + give * Math.tanh((at - high) / give) : at < low ? low - give * Math.tanh((low - at) / give) : at;
+      return [at - base, shown - base];
+    };
     const baseTurn = wrap(Math.atan2(-ahead.x, -ahead.z) - sharp.axis) + turnShift;
     const turnLimit = Math.max(0, sharp.half - halfWide);
-    const turn = baseTurn + this.yaw;
-    const keptTurn = THREE.MathUtils.clamp(turn, Math.min(-turnLimit, baseTurn), Math.max(turnLimit, baseTurn));
-    this.yaw += keptTurn - turn;
-    // Up and down: the photo saw about 34° above and below eye level; the ceiling and floor past that are guessed.
+    const [yaw, shownYaw] = settle(baseTurn, this.yaw, -turnLimit, turnLimit);
+    // Up and down: the photo saw about 32° above and below eye level; the ceiling and floor past that are guessed.
     const baseTilt = Math.atan2(ahead.y, Math.hypot(ahead.x, ahead.z)) + tiltShift;
-    const tiltLimit = 0.6 - halfHigh;
-    const tilt = baseTilt + this.pitch;
-    const keptTilt = THREE.MathUtils.clamp(tilt, Math.min(-tiltLimit, baseTilt), Math.max(tiltLimit, baseTilt));
-    this.pitch += keptTilt - tilt;
+    const tiltLimit = 0.56 - halfHigh;
+    const [pitch, shownPitch] = settle(baseTilt, this.pitch, -tiltLimit, tiltLimit);
+    this.yaw = yaw;
+    this.pitch = pitch;
+    return [shownYaw, shownPitch];
   }
 
   dispose() {

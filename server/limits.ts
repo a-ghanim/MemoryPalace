@@ -25,6 +25,10 @@ export type Allowance = keyof typeof DAILY;
 
 export class LimitReached extends Error {
   status = 429;
+  /** Whose allowance ran out: this visitor's own, or the whole site's for today. */
+  constructor(message: string, readonly who: "you" | "everyone" = "you") {
+    super(message);
+  }
 }
 
 const MESSAGES: Record<Allowance, [visitor: string, everyone: string]> = {
@@ -86,7 +90,7 @@ function scopes(req: Request, kind: Allowance) {
 export function peek(req: Request, kind: Allowance) {
   const { day, visitor, everyone } = scopes(req, kind);
   if (countFor(day, visitor) >= DAILY[kind].visitor) throw new LimitReached(MESSAGES[kind][0]);
-  if (countFor(day, everyone) >= DAILY[kind].everyone) throw new LimitReached(MESSAGES[kind][1]);
+  if (countFor(day, everyone) >= DAILY[kind].everyone) throw new LimitReached(MESSAGES[kind][1], "everyone");
 }
 
 /** Gives back one taken today, when what it paid for never happened. */
