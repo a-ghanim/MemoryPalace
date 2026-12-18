@@ -1,0 +1,15 @@
+{
+  "name": "Memory Palace",
+  "short_name": "Memory Palace",
+  "description": "Pin what you need to remember to spots in a room you can walk. Walk it once, then come back and recall.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#141217",
+  "theme_color": "#141217",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}
