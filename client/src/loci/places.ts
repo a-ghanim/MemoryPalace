@@ -15,16 +15,20 @@ export interface Place {
 }
 
 /**
- * The room to try without making one: a World Labs scene published with the Spark examples,
- * loaded from their address, not copied here.
+ * The room to try without making one: a flat in an old European building on a sunny morning.
+ * The picture was made with OpenAI's image model to Abdou Ghanim's direction, and World Labs Atlas
+ * built the room from that one picture on 18 Dec 2026 (a $0.50 draft): sharp toward the balcony,
+ * invented and softer behind you. Atlas's world is Y-up with the floor near 0; the picture was
+ * taken from the origin, looking along -Z.
  */
 export const SAMPLE: Place = {
-  id: "painted-bedroom",
-  name: "Painted bedroom",
-  url: "https://storage.googleapis.com/forge-dev-public/painted_bedroom.spz",
-  door: { from: [0, 0, 0], to: [0, 0, -1] },
-  credit: "Scene by World Labs, from the Spark examples",
-  reach: 1.2,
+  id: "sunny-flat",
+  name: "Sunny flat",
+  url: "/sample/flat.spz",
+  door: { from: [0, 1.35, -1], to: [0, 1.25, -5] },
+  credit: "Room by World Labs Atlas, from an AI-generated picture",
+  reach: 1.6,
+  upright: true,
 };
 
 export interface MadePlace {

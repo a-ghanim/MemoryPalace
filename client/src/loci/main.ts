@@ -14,7 +14,8 @@ stage.appendChild(renderer.domElement);
 scene.add(new SparkRenderer({ renderer }));
 
 const room = new SplatMesh({ url: `/sample/${params.get("room") ?? "painted_bedroom.spz"}` });
-room.quaternion.set(1, 0, 0, 0); // World Labs scenes are stored with y pointing down
+// The Spark sample scenes are stored with y pointing down; rooms Atlas builds (?upright) are not.
+if (!params.has("upright")) room.quaternion.set(1, 0, 0, 0);
 scene.add(room);
 
 const look = (x: number, y: number, z: number, tx: number, ty: number, tz: number) => {

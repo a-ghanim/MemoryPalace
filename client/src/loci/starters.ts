@@ -13,19 +13,20 @@ type Row = [spot: string, at: Vec, answer: string, fact: string, image: string];
 
 // Functions as taught in introductory anatomy. Compared with OpenStax Anatomy & Physiology 2e, 13.4,
 // on 17 Dec 2026; the eye-movement, tear and voice-box details are standard but not in that text.
+// Positions read from the sunny flat by casting a ray through each thing in the original picture.
 const NERVES: Row[] = [
-  ["the door", [-2.798, 0.482, -3.212], "I · Olfactory", "Smell", "Fresh bread is baking on the other side of the door. You smell it before you open it."],
-  ["the bedside table", [-1.93, -0.702, -2.92], "II · Optic", "Sight", "A pair of glasses on the table, with a huge staring eye in each lens."],
-  ["the pillows", [-1.234, -0.36, -3.422], "III · Oculomotor", "Moves the eye up, down and in; lifts the eyelid; narrows the pupil", "An eye sewn into the pillow rolls about, opens its lid wide, then squints its pupil to a dot."],
-  ["the blue mirror", [-1.734, 0.681, -4.123], "IV · Trochlear", "Superior oblique muscle: you need it to look down and in, as when reading or going downstairs", "A pulley hangs from the mirror, pulling your gaze down toward your nose as if you were reading."],
-  ["the sun wheel", [-0.04, 0.565, -5.369], "V · Trigeminal", "Feeling in the face; chewing", "The wheel splits into three spokes. They tickle your face, then start chewing loudly."],
-  ["the hanging lamp", [0.14, 0.912, -2.334], "VI · Abducens", "Lateral rectus: turns the eye outward", "The lamp is abducted. It swings out sideways and drags your eyes out with it."],
-  ["the barrel cabinet", [0.733, -0.244, -5.419], "VII · Facial", "Facial expression; taste on the front of the tongue; tears and saliva", "A face carved in the barrel pulls faces, weeps and drools."],
-  ["the little picture", [1.526, 0, -5.491], "VIII · Vestibulocochlear", "Hearing and balance", "The picture is a giant ear, hung crooked. It rings, and wobbles to keep its balance."],
-  ["the round window", [2.615, 0.848, -4.704], "IX · Glossopharyngeal", "Taste on the back of the tongue; swallowing; feels the touch that sets off the gag reflex", "The round window is a throat. A tongue pokes through, and it gags as it swallows."],
-  ["the sofa", [2.222, -0.654, -4.35], "X · Vagus", "Slows the heart; drives digestion; the voice box", "The sofa wanders the room (vagus means wandering), heart thumping slower, singing as it digests a cushion."],
-  ["the stone on the rug", [0.475, -1.109, -2.638], "XI · Accessory", "Shrugging the shoulders; turning the head", "The stone shrugs its shoulders and turns its head away from you."],
-  ["the potted plant", [1.692, -0.401, -1.909], "XII · Hypoglossal", "Moves the tongue", "Every leaf on the plant is a tongue, licking in all directions."],
+  ["the French press", [2.669, 1.319, -5.103], "I · Olfactory", "Smell", "Coffee is brewing in the French press. You smell it from the doorway before you see it."],
+  ["the brass lamp", [1.193, 1.131, -4.452], "II · Optic", "Sight", "The brass lamp is one huge eye. When it switches on, you can see the whole room."],
+  ["the TV", [0.957, 1.674, -4.655], "III · Oculomotor", "Moves the eye up, down and in; lifts the eyelid; narrows the pupil", "On the TV a giant eye rolls up, down and in, opens its lid wide, then squints its pupil to a dot."],
+  ["the record player", [0.595, 0.992, -4.9], "IV · Trochlear", "Superior oblique muscle: you need it to look down and in, as when reading or going downstairs", "The tone arm is a pulley. It pulls your gaze down and in toward your nose, as if you were reading the label."],
+  ["the bookshelf", [0.512, 2.362, -4.982], "V · Trigeminal", "Feeling in the face; chewing", "Three books fall off the shelf. They tickle your face, then start chewing loudly."],
+  ["the balcony doors", [-0.265, 1.735, -5.673], "VI · Abducens", "Lateral rectus: turns the eye outward", "The balcony doors are abducted. They swing outward and drag your eyes out with them."],
+  ["the geraniums", [-0.952, 1.652, -7.132], "VII · Facial", "Facial expression; taste on the front of the tongue; tears and saliva", "Every geranium is a little face. They pull faces, weep and drool into the pot."],
+  ["the folding chair", [-1.372, 0.678, -5.647], "VIII · Vestibulocochlear", "Hearing and balance", "The folding chair is a giant ear. It hears the whole street, and wobbles on two legs to keep its balance."],
+  ["the monstera", [-2.064, 1.244, -4.912], "IX · Glossopharyngeal", "Taste on the back of the tongue; swallowing; feels the touch that sets off the gag reflex", "Each split leaf of the monstera is a throat. A tongue pokes through, and it gags as it swallows."],
+  ["the sofa", [-1.456, 0.875, -2.688], "X · Vagus", "Slows the heart; drives digestion; the voice box", "The sofa wanders the room (vagus means wandering), heart thumping slower, singing as it digests a cushion."],
+  ["the floor lamp", [-1.582, 1.531, -3.388], "XI · Accessory", "Shrugging the shoulders; turning the head", "The floor lamp shrugs its shoulders and turns its head away from you."],
+  ["the rug", [-0.508, 0.03, -4.534], "XII · Hypoglossal", "Moves the tongue", "The rug is one long tongue, licking across the floor."],
 ];
 
 export function cranialNerves(now = Date.now()): Palace {

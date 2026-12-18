@@ -27,4 +27,6 @@ dist/
 harness/out/
 
 # Sample splat scenes from Spark's examples (World Labs); downloaded, not ours to commit
-client/public/sample/
+client/public/sample/*
+# The default room is ours: built with Atlas from a picture made for this app
+!client/public/sample/flat.spz

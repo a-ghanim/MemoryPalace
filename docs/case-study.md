@@ -75,8 +75,7 @@ The limit is stated too. A large review rated imagery for learning long texts as
 ## What is not done
 
 - **No room has been made from Abdou's own photos yet.** The steps were tried by hand on 18 December from a single picture: Atlas placed it, imagined eleven views around it and built a draft room in a few minutes, $0.50 for the room plus a step with no published price. The front of the room was sharp; behind the viewer it was softer and invented. That run showed what the app now does: one photo is enough, Atlas's rooms come the right way up, and you arrive where the photo was taken, at eye height.
-- **The look of a default room is not settled.** Attempts to paint one (a Halawa House courtyard, then modern versions of it) were rejected. A room from a real place is the route left.
-- **The sample room is not ours.** It is a World Labs scene from the Spark examples, credited and loaded from their address. A public demo needs a room of our own.
+- **The default room is AI-made, not a real place.** After many rejected attempts (a Halawa House courtyard, modern versions of it, painted and photographic), Abdou directed a picture of a sunny flat in an old European building, made with OpenAI's image model. Atlas built the room from that one picture on 18 December for $0.50, and the twelve-nerves example was re-pinned to things in it: the French press, the TV, the balcony doors. It is sharp toward the balcony; the wall behind you is Atlas's invention and softer. The app credits it as a room from an AI-generated picture.
 - **Nobody but us has used it.** The checks so far are type checks, a production build, the whole loop in a browser on desktop and phone, and the server's refusals.
 - The 3D part is a 3 MB download, loaded after the page. On a slow phone that wait is real.
 - The cost of the two Claude calls per palace has not been measured.
