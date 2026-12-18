@@ -1,26 +1,24 @@
 # Memory Palace
 
-Put what you need to remember somewhere you can walk. Pin each thing to a spot in a 3D room, walk the room once, then come back and say what is at each spot. What you miss comes back sooner.
+Pin what you need to remember to spots in a 3D room you can walk. Walk it once, then come back and say what was at each spot. What you miss comes back sooner.
+
+Live at https://the-memory-palace.pages.dev
 
 ![The home screen over the sunny flat](docs/case-study/1-home.jpg)
 
-**[Read the case study](docs/case-study.md)**: why the first version (3D worlds drawn from the subject) was dropped after two 20-topic tests, why the app now uses real rooms, what the research supports, and what is not done.
+[Read the case study](docs/case-study.md) for why the first version (3D worlds drawn from the subject) was dropped, why the app now uses real rooms, and what is not done.
 
 ## How it works
 
-1. **Put in what you need to learn.** Paste notes. Claude splits them into memories; plain rules do it if the AI is unavailable.
-2. **Pin each one to a spot** in the room. Claude writes a picture for each spot that ties the thing to the place.
-3. **Walk it once** with the pictures showing.
-4. **Recall it.** The same walk with the pins blank. Type or say what was there, and mark how it went.
-5. **Come back when it is due.** Misses come back sooner, and an exam date caps the gaps.
+1. Paste in what you need to learn. Claude splits it into memories. Plain rules do it if the AI is off or used up.
+2. Pin each memory to a spot in the room. Claude writes a picture for each spot that ties the thing to the place.
+3. Walk the room with the pictures showing.
+4. Recall it. The same walk with the pins blank. Type or say what was there, then mark how it went.
+5. Come back when it is due. Misses return sooner, and an exam date caps the gaps.
 
-The room to try is a sunny flat, with the twelve cranial nerves as an example palace. Anyone can make a room from one photo of their own, one a day, and only they can walk it. The site's owner can make rooms from many photos, which everyone can walk. World Labs Atlas builds each room as a Gaussian splat, and World Labs' open-source Spark library draws it in the browser.
+The sample room is a sunny flat. There are five ready-made examples to try in it: the twelve cranial nerves, the first twelve elements, the circle of fifths, Egyptian Arabic for a first week in Cairo, and twelve Muslim thinkers.
 
-## Stack
-
-- **Client:** React 18, TypeScript, Vite, Tailwind, Zustand, Three.js with Spark for the rooms.
-- **Server:** an Express app inside one Cloudflare Durable Object, with its own SQLite database (Drizzle). Cloudflare Pages serves the site and passes `/api` to it (`pages/`).
-- **AI:** Claude splits material into memories and writes the pictures. World Labs Atlas builds rooms from photos.
+Visitors can make one private room a day from their own photo. Only they can walk it. The owner of the site can make shared rooms from several photos, which everyone can walk.
 
 ## Run it locally
 
@@ -28,48 +26,68 @@ Needs Node.js 20 or later.
 
 ```bash
 npm install
-cp .dev.vars.example .dev.vars   # then fill it in; each setting is explained there
+cp .dev.vars.example .dev.vars   # then fill it in. Each setting is explained there
 npm run dev
 ```
 
-The site opens at http://localhost:5012, and the API runs at http://localhost:8788.
+The site opens at http://localhost:5012 and the API at http://localhost:8788.
 
 | Setting | Needed for |
 |---|---|
 | `SESSION_SECRET` | Signing session cookies |
 | `AI_API_KEY` | A Claude API key. Without it, everything but the AI works |
-| `OWNER_USERNAME`, `WLT_API_KEY` | Optional: making rooms from photos, with this Atlas key. The signed-in user with this name makes shared rooms; visitors make one private room a day, only while `AI_API_KEY` is set to check their photos |
+| `OWNER_USERNAME`, `WLT_API_KEY` | Optional. Making rooms from photos with this World Labs key. The signed-in user with this name makes shared rooms. Visitors make private ones, and only while `AI_API_KEY` is set |
 
-`npm run check` type-checks the client and the server. `npm run deploy` builds and deploys the API worker and the site.
+Other scripts:
 
-## How it is protected
+- `npm run check` type-checks the client and the server.
+- `npm test` runs the tests in `tests/` with Vitest.
+- `npm run build` builds the site into `dist/public`.
 
-- Palaces live in the browser and are copied to the server, as a guest until you pick a name and password. Thirty each. Nobody else can read or overwrite yours.
-- Rooms cost the owner money at World Labs, so a visitor gets one draft room a day from one photo, and the whole site three. Whether someone may send a photo, and has a room left, is settled before the photo is read. A visitor's room is theirs alone.
-- Claude looks at each visitor's photo before it goes to World Labs and turns down anything sexual, violent or hateful, portraits, and things that aren't places. An unclear answer counts as a no.
-- Each visitor has daily allowances for AI, guest accounts, sign-ins and saves, and a burst limit of 90 changes a minute. Each kind of action also has a daily cap for the whole site.
+## Deploy
 
-## Project layout
+```bash
+npm run deploy
+```
+
+This builds the site, deploys the API worker with Wrangler, then uploads the site to Cloudflare Pages. You need to be signed in to Wrangler, and the secrets from `.dev.vars` set on the worker.
+
+## How it is built
+
+- Client: React 18, TypeScript, Vite, Zustand and Three.js. Rooms are drawn with Spark.
+- Server: an Express app inside one Cloudflare Durable Object, with its own SQLite database (Drizzle). Cloudflare Pages serves the site and passes `/api` to it (`pages/`).
 
 ```
 client/src/loci/      the app: rooms (room.ts, Stage.tsx), palaces and recall (store.ts, model.ts),
-                      the example (starters.ts), rooms from photos (places.ts), sync to the server
+                      the examples (starters.ts), rooms from photos (places.ts), sync to the server
 client/public/sample/ the sunny flat
 server/               the Durable Object (worker.ts), the Express app (app.ts), sign-in, limits,
                       palaces (loci.ts), rooms from photos (places.ts), the Claude calls (ai.ts)
 shared/schema.ts      the database tables and the shapes client and server agree on
-harness/              screenshots of the app, and the records of the 20-topic tests (JUDGE.md, RESULT-*.md)
+tests/                Vitest tests for recall checking, scheduling, the examples and the burst limit
+harness/              screenshot scripts and the records of the 20-topic tests (JUDGE.md, RESULT-*.md)
 ```
 
-Two earlier versions are in the git history, before the commit that removed them: the original app (themed 3D rooms, multiplayer), and the 3D worlds drawn from the subject, which the 20-topic tests judged.
+Two earlier versions are in the git history: the original app (themed 3D rooms, multiplayer) and the 3D worlds drawn from the subject, which the 20-topic tests judged.
+
+## How it is protected
+
+- Palaces live in the browser and are copied to the server, as a guest until you pick a name and password. Thirty each. Nobody else can read or overwrite yours.
+- Rooms cost the owner money at World Labs, so a visitor gets one room a day and the whole site three. Whether someone may send a photo, and has a room left, is settled before the photo is read.
+- Claude looks at each visitor's photo before it goes to World Labs. It turns down anything sexual, violent or hateful, portraits, and things that are not places. An unclear answer counts as a no.
+- Each visitor has daily allowances for AI, guest accounts, sign-ins and saves, and a burst limit of 90 changes a minute. Each kind of action also has a daily cap for the whole site.
 
 ## Credits
 
-The sunny flat was built by World Labs Atlas from a picture made with OpenAI's image model (AI-generated). Spark, by World Labs, draws the rooms. The app was written with Claude Code under Abdou Ghanim's direction; the case study says who decided what.
+- Rooms are built by World Labs Atlas (Marble) from a photo, as Gaussian splats.
+- The splats are drawn in the browser with Spark, World Labs' open-source renderer.
+- The picture the sunny flat was built from is AI-generated, with OpenAI's image model, to Abdou Ghanim's direction.
+- Claude checks visitors' photos, splits notes into memories and writes the picture for each spot.
+- The app was written with Claude Code under Abdou Ghanim's direction. The case study says who decided what.
 
 ## Demos
 
-- [`demos/plush-octopus.html`](demos/plush-octopus.html): a self-contained WebGPU toy, a plush octopus simulated as a mass-spring and pressure soft body in compute shaders, with procedural fur and a live tuning sidebar. Open it directly in a WebGPU-capable browser (Chrome or Edge 113+, Safari 26+).
+[`demos/plush-octopus.html`](demos/plush-octopus.html) is a self-contained WebGPU toy, a plush octopus simulated as a mass-spring and pressure soft body in compute shaders. Open it directly in a WebGPU-capable browser (Chrome or Edge 113+, Safari 26+).
 
 ## License
 
