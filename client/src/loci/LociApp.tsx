@@ -562,6 +562,7 @@ function Account({ onClose }: { onClose: () => void }) {
     try {
       await useAuth.getState()[how](username.trim(), password);
       await afterSignIn();
+      await useMadePlaces.getState().load();
       onClose();
     } catch (e) {
       setError((e as Error).message);
