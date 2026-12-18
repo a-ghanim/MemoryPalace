@@ -141,7 +141,7 @@ const DECLINED: Record<string, string> = {
   sexual: "This photo can't be used: it looks sexual or shows nudity.",
   violence: "This photo can't be used: it shows violence or injury.",
   hate: "This photo can't be used: it shows a hate symbol.",
-  person: "Use a photo of a place, not of a person.",
+  person: "That photo shows a person. Use a photo of a room or a place.",
   "not-a-place": "Use a photo of a place: a room, a building, a street or a garden.",
 };
 

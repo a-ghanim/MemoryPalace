@@ -201,9 +201,9 @@ function Home({ onScience, onAccount, onPlaces, onExamples }: { onScience: () =>
       </div>
       <p className="home-foot">
         {user?.username ? (
-          <>Saved to <strong>{user.username}</strong>. <button className="link" onClick={() => openAccount("manage")}>Account</button> <button className="link" onClick={() => void leave()}>Sign out</button></>
+          <>Saved to <strong>{user.username}</strong>. <button className="link" onClick={() => openAccount("manage")}>Account</button><span aria-hidden="true"> · </span><button className="link" onClick={() => void leave()}>Sign out</button></>
         ) : palaces.length > 0 ? (
-          <>Saved in this browser. <button className="link" onClick={() => openAccount("join")}>Keep them on every device</button> <button className="link" onClick={() => openAccount("signin")}>Sign in</button></>
+          <>Saved in this browser. <button className="link" onClick={() => openAccount("join")}>Keep them on every device</button><span aria-hidden="true"> · </span><button className="link" onClick={() => openAccount("signin")}>Sign in</button></>
         ) : (
           <>Have an account? <button className="link" onClick={() => openAccount("signin")}>Sign in</button></>
         )}
