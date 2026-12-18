@@ -3,7 +3,7 @@ import { and, count, desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { walks, walkSchema } from "@shared/schema";
 import { generateJson } from "./ai";
-import { requireUser } from "./auth";
+import { MAX_PALACES, requireUser } from "./auth";
 import { db } from "./db";
 import { LimitReached, spend } from "./limits";
 
@@ -41,8 +41,6 @@ const picturesInput = z.object({
   memories: z.array(z.object({ answer: text(160), fact: text(400).catch(""), spot: text(60).catch("") })).min(1).max(40),
 });
 
-const MAX_SAVED = 30;
-
 export function registerLoci(app: Express) {
   // Saved palaces. The browser keeps its own copy, so this is what carries them between devices.
   app.use("/api/loci/palaces", requireUser);
@@ -53,12 +51,15 @@ export function registerLoci(app: Express) {
     const input = walkSchema.safeParse(req.body);
     if (!input.success || input.data.id !== req.params.id) return void res.status(400).json({ error: "This palace can't be saved." });
     const user = res.locals.userId as string;
-    const known = db.select({ userId: walks.userId }).from(walks).where(eq(walks.id, input.data.id)).get();
-    if (known && known.userId !== user) return void res.status(404).json({ error: "Palace not found" });
+    const known = db.select({ userId: walks.userId, data: walks.data }).from(walks).where(eq(walks.id, input.data.id)).get();
+    // An id belongs to whoever saved it first. The browser answers by giving its copy a new id.
+    if (known && known.userId !== user) return void res.status(409).json({ error: "This palace is saved under another account." });
     if (!known) {
       const saved = db.select({ n: count() }).from(walks).where(eq(walks.userId, user)).get();
-      if ((saved?.n ?? 0) >= MAX_SAVED) return void res.status(400).json({ error: `You can keep ${MAX_SAVED} palaces. Delete one to save another.` });
+      if ((saved?.n ?? 0) >= MAX_PALACES) return void res.status(400).json({ error: `You can keep ${MAX_PALACES} palaces. Delete one to save another.` });
     }
+    // The newer edit wins. An older copy from another device is not written, and gets the newer one back.
+    if (known && known.data.updatedAt > input.data.updatedAt) return void res.json({ ok: true, kept: known.data });
     db.insert(walks)
       .values({ id: input.data.id, userId: user, data: input.data, updatedAt: new Date() })
       .onConflictDoUpdate({ target: walks.id, set: { data: input.data, updatedAt: new Date() } })
