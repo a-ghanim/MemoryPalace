@@ -1,0 +1,84 @@
+# Memory Palace: from drawing the subject to standing in a room
+
+*A case study, 17 December 2026. Written with Claude (AI-assisted). The code was written by Claude Code under Abdou Ghanim's direction; the direction, the calls on what failed, and the turn to real places are his.*
+
+## The question
+
+The method of loci is old and well tested: put each thing you need to remember at a spot in a place you know, walk the place in your head, and read the things back. The question was whether software could make that easy for anything a person needs to learn, a list of nerves or a page of notes, and whether it would hold up.
+
+Memory Palace started in January 2026 as a 3D app built on Replit: four styles of room (mansion, museum, garden, library) with a set of objects you could hang facts on. It looked like a memory palace but it did not work like one. It showed you facts and never asked for them back. Every room used the same eight objects, so the rooms blurred together, and distinct places are what the method runs on.
+
+## First try: draw the subject itself
+
+The first idea was bigger: type any topic and walk through it. Kidneys become a building you walk through; a nerve signal becomes a trip from the spine to the finger. Claude (Opus 5.5, through the Claude API) wrote each world as structured parts, zones and trips, and the app drew it.
+
+To keep this honest it was tested the hard way:
+
+- An agent that had not built anything wrote 20 topics, unseen until the run, in English and Arabic.
+- Four other agents judged the results against rules written before the topics were opened: is it correct, and is it worth looking at?
+- The bar, agreed beforehand, was 16 of 20.
+
+| | First test | Second test |
+| --- | --- | --- |
+| Correct | 17 of 20 | 19 of 20 |
+| Worth looking at | 10 of 20 | 4 of 20 |
+| Pass (both) | 9 of 20 | 4 of 20 |
+| Cost of the run | $5.66 | $5.78 |
+
+The facts held up. The pictures did not. In the second test every trip was also photographed and judged on its own, which is stricter, and the pass count fell. The causes were counted: a bug that left shared steps unlit (about 9 topics), inside views that always looked like a tunnel whether the place was a heart, a kiln or a committee room (about 8), and parts floating or pipes running through the wrong room (about 6).
+
+![Two worlds from the second test: kidneys as a cabinet of pipes, and the inside of a nerve as a tunnel](case-study/0-before.jpg)
+
+The bug was fixed (31 unlit steps to 0, checked by a script over all 20 worlds). The tunnels were not: boxes joined by tubes is what this drawing method makes, whatever the subject. Abdou's verdict was that everything was a pipe, and that it was unusable and too expensive. The numbers agreed with him.
+
+## The turn: the place is the palace
+
+The method never asked for a picture of the subject. It asks for a place. A room you already know works, and one study found that a virtual place learned in a few minutes worked as well (Legge et al., 2012).
+
+So the app stopped drawing subjects and started using real rooms. World Labs' Atlas makes a Gaussian splat, a photoreal 3D scene, from ordinary photos of a room, and their open-source Spark library draws it in the browser. Abdou made the call: "Let's reimagine Memory Palace with the World Labs Atlas."
+
+## What it does now
+
+1. **Put in what you need to learn.** Paste notes; Claude splits them into memories (or plain rules do, if the AI is unavailable).
+2. **Pin each one to a spot.** Tap the bed, the window, the plant. Claude writes a picture for each spot that ties the thing to the place.
+3. **Walk it once** with the pictures showing.
+4. **Recall it.** The same walk with the pins blank. Type or say what was there; the app checks it and you mark how it went.
+5. **Come back when it is due.** Misses come back sooner. An exam date caps the gaps.
+
+![The home screen over the room](case-study/1-home.jpg)
+![Walking: stop 9 of the twelve cranial nerves, at the round window](case-study/2-walk.jpg)
+![Recall: the pin is blank and the app asks what is at the door](case-study/3-recall-ask.jpg)
+![The answer checked, with the four marks](case-study/4-recall-check.jpg)
+
+The starter palace is the twelve cranial nerves. Its facts were compared with OpenStax *Anatomy & Physiology* 2e, section 13.4.
+
+<img src="case-study/5-phone-walk.jpg" alt="The walk on a phone" width="320">
+
+## What the research supports, and what it does not
+
+The app links its sources on a "Why this works" sheet. Each DOI was checked against Crossref; two were wrong and were fixed.
+
+- The method helps, with a medium effect across 13 trials, though most had a high risk of bias (Twomey & Kroneisen, 2021).
+- Six weeks of practice made beginners' brain connections more like memory champions', and their gains held four months later (Dresler et al., 2017).
+- Recalling beats rereading after a delay (Roediger & Karpicke, 2006). That is why the pins go blank.
+- Spaced sessions beat one long one, and the best gap grows with how long you need to remember (Cepeda et al., 2006; 2008).
+
+The limit is stated too. A large review rated imagery for learning long texts as low value and self-testing and spacing as high (Dunlosky et al., 2013). So recall and spacing do the work here, and the place holds it together. It helps you recall facts in order. It does not replace understanding them. This app has not been tested in a study of its own.
+
+## How it is protected
+
+- Palaces live in the browser and are copied to the server, as a guest until you pick a name and password. Thirty palaces each. Another visitor cannot read or overwrite yours (tested).
+- Only the site's owner can make a room from photos, with their own Atlas key. Visitors can walk those rooms and cannot spend anything (tested: the endpoints refuse them).
+- At Atlas's published prices a draft room is $0.50 and a full one $5. The app allows three a day.
+
+## What is not done
+
+- **No room has been made from photos yet.** The code is written and stops before the first paid call. It needs Abdou's Atlas key and his yes. The docs disagree with themselves on how to ask for a draft, so the first call is a test.
+- **The sample room is not ours.** It is a World Labs scene from the Spark examples, credited and loaded from their address. A public demo needs a room of our own.
+- **Nobody but us has used it.** The checks so far are type checks, a production build, the whole loop in a browser on desktop and phone, and the server's refusals.
+- The 3D part is a 3 MB download, loaded after the page. On a slow phone that wait is real.
+- The cost of the two Claude calls per palace has not been measured.
+
+## What this taught
+
+The first idea failed a test it was given a fair chance to pass, and the test said why. The facts were right 19 times in 20. The drawing was wrong in a way no amount of fixing would change. Checking against topics nobody had seen, with judges and a bar fixed in advance, made that plain early and cheaply: two runs, under $12. The turn that followed came from going back to what the method needs, a place, and asking for nothing more than that.
