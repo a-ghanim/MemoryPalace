@@ -90,9 +90,10 @@ function tubeThrough(points: THREE.Vector3[], radius: number, sides: number, fla
   return sides === 4 ? geometry.toNonIndexed() : geometry;
 }
 
-function Pipe({ placed, traced, faded }: { placed: PlacedLink; traced: ReturnType<typeof trace>; faded: boolean }) {
-  // The pipe wears its trip's colour; the arrow and what moves inside show the state.
-  const color = colorOf(TRIP_COLORS[placed.link.loop % TRIP_COLORS.length]);
+function Pipe({ placed, traced, faded, trip }: { placed: PlacedLink; traced: ReturnType<typeof trace>; faded: boolean; trip: number }) {
+  // The pipe wears the colour of the trip being shown, if it is on it; the arrow and what moves inside show the state.
+  const own = placed.link.loops.includes(trip) ? trip : placed.link.loop;
+  const color = colorOf(TRIP_COLORS[own % TRIP_COLORS.length]);
   const state = colorOf(placed.link.color);
   const kind = KINDS[placed.link.kind];
   const { tube, arrow, collars } = useMemo(() => {
@@ -194,13 +195,13 @@ export default function Pipes({ world, layout, focus, trip }: { world: World; la
   const runs = useMemo(() => layout.links.map((placed) => ({ placed, traced: trace(placed, layout) })), [layout]);
   const shown = trip ?? mainTrip(world);
   const lit = useMemo(
-    () => (link: Link) => (focus ? link.from === focus || link.to === focus : link.loop === shown),
+    () => (link: Link) => (focus ? link.from === focus || link.to === focus : link.loops.includes(shown)),
     [focus, shown],
   );
   return (
     <>
       {runs.map(({ placed, traced }) => (
-        <Pipe key={placed.index} placed={placed} traced={traced} faded={!lit(placed.link)} />
+        <Pipe key={placed.index} placed={placed} traced={traced} faded={!lit(placed.link)} trip={shown} />
       ))}
       <Traffic world={world} runs={runs} lit={lit} />
     </>

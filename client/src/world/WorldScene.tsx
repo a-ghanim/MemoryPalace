@@ -4,7 +4,7 @@ import * as THREE from "three";
 import type { Journey } from "./journey";
 import Flow from "./Flow";
 import GateAt from "./Gates";
-import { buildRoute, within, type Route } from "./route";
+import { buildRoute, ROOMS, within, type Route } from "./route";
 import Things from "./Things";
 import { useRide } from "./useRide";
 import Walls, { skyOf } from "./Walls";
@@ -63,6 +63,9 @@ function Rider({ world, route }: { world: Journey; route: Route }) {
 
     const ahead = route.at(distance.current + 7 + here.radius * 0.5);
     gaze.copy(ahead.point).addScaledVector(ahead.up, eye * 0.8);
+    // In a room you look across it, at what stands on its floor and walls, not down the way out.
+    const room = ROOMS.has(world.stations[here.station].space) ? 1 - here.blend : 0;
+    gaze.addScaledVector(ahead.side, here.radius * 0.42 * room).addScaledVector(ahead.up, -here.radius * 0.12 * room);
     const matrix = new THREE.Matrix4().lookAt(camera.position, gaze, new THREE.Vector3(0, 1, 0));
     facing.setFromRotationMatrix(matrix).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(look.pitch, look.yaw, 0, "YXZ")));
     camera.quaternion.slerp(facing, 1 - Math.exp(-5 * delta));

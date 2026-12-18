@@ -164,7 +164,10 @@ export interface Link {
   kind: (typeof LINKS)[number];
   carries: string;
   color: string;
+  /** The first trip that uses this connection. */
   loop: number;
+  /** Every trip that uses it, so each trip lights whole when shown on its own. */
+  loops: number[];
 }
 export type Zone = Places["zones"][number];
 export type Part = { name: string } & Places["parts"][number] & Omit<Detail, "id">;
@@ -199,7 +202,8 @@ export function linksOf(trips: Trips): Link[] {
       const next = loop.steps[i + 1] ?? (loop.returns ? loop.steps[0] : undefined);
       if (!next || next.part === step.part) return;
       const known = links.find((link) => link.from === step.part && link.to === next.part);
-      if (!known) links.push({ from: step.part, to: next.part, kind: loop.kind, carries: step.sends, color: step.color, loop: index });
+      if (known) { if (!known.loops.includes(index)) known.loops.push(index); }
+      else links.push({ from: step.part, to: next.part, kind: loop.kind, carries: step.sends, color: step.color, loop: index, loops: [index] });
     });
   });
   return links;

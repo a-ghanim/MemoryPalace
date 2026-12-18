@@ -14,10 +14,10 @@ const RADIUS: Record<Station["space"], Record<Station["size"], number>> = {
 /** How square the space is, and where its floor lies (as a share of its radius, 1 = no floor). */
 const SECTION: Record<Station["space"], { square: number; floor: number }> = {
   tube: { square: 2, floor: 1 },
-  chamber: { square: 2, floor: 0.6 },
-  cave: { square: 2, floor: 0.5 },
+  chamber: { square: 4.5, floor: 0.5 },
+  cave: { square: 2.8, floor: 0.45 },
   corridor: { square: 3.4, floor: 0.62 },
-  hall: { square: 7, floor: 0.55 },
+  hall: { square: 9, floor: 0.45 },
   duct: { square: 9, floor: 0.95 },
   open: { square: 2, floor: 0.1 },
 };
@@ -51,6 +51,8 @@ export interface Slice {
 }
 
 const STEP = 0.5;
+/** Spaces you stand in, rather than pass through. */
+export const ROOMS = new Set<Station["space"]>(["chamber", "cave", "hall"]);
 const UP = new THREE.Vector3(0, 1, 0);
 const NECK_LENGTH = 13;
 
@@ -79,8 +81,8 @@ export function buildRoute(world: Journey): Route {
 
   world.stations.forEach((station, i) => {
     const radius = RADIUS[station.space][station.size];
-    const round = station.space === "chamber" || station.space === "cave" || station.space === "open";
-    const half = round ? radius * 1.05 : Math.max(11, radius * 1.6);
+    const room = ROOMS.has(station.space);
+    const half = room ? radius * (station.space === "hall" ? 1.3 : 1.05) : station.space === "open" ? radius * 1.05 : Math.max(11, radius * 1.6);
     const before = world.stations[i - 1];
     const smaller = before ? Math.min(radius, RADIUS[before.space][before.size]) : radius;
     lengths.push({ radius, half, neck: THREE.MathUtils.clamp(smaller * 0.5, 2, 3.4) });
@@ -124,8 +126,11 @@ export function buildRoute(world: Journey): Route {
     const x = Math.abs((distance - stop.middle) / (distance < stop.middle ? stop.middle - stop.from : stop.to - stop.middle));
     const entering = distance < stop.middle;
     const neck = entering ? (i === 0 ? 0 : stop.neck) : i === last ? 0 : stops[i + 1].neck;
-    const round = stop.station.space === "chamber" || stop.station.space === "cave" || stop.station.space === "open";
-    const swell = round ? Math.sqrt(Math.max(0, 1 - Math.min(1, x) ** 2.4)) : 1 - THREE.MathUtils.smoothstep(x, neck ? 0.86 : 0.94, 1);
+    // A room keeps its full size almost to its ends, which close in a flat wall with a doorway in it.
+    // The open air swells and shrinks; passages keep their width.
+    const swell = ROOMS.has(stop.station.space)
+      ? 1 - THREE.MathUtils.smoothstep(x, 0.9, 0.99)
+      : stop.station.space === "open" ? Math.sqrt(Math.max(0, 1 - Math.min(1, x) ** 2.4)) : 1 - THREE.MathUtils.smoothstep(x, neck ? 0.86 : 0.94, 1);
     return { i, next: i, blend: 0, radius: neck + (stop.radius - neck) * swell };
   };
 
