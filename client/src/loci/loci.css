@@ -207,3 +207,9 @@ button.step { cursor: pointer; }
   .sheet.is-bottom, .sheet.is-bottom .sheet-body, .photo-slot img, .chip.is-busy { animation: none; }
   .photo-slot, .photo-slot img { transition: none; }
 }
+
+/* Accounts: the hint under a field, the signed-in actions, and the note under the foot line. */
+.field .hint { font-size: 12.5px; font-weight: 500; color: var(--muted); }
+.account-actions { display: grid; gap: 8px; margin-top: 16px; }
+.home-foot.is-note { margin-top: 6px; color: var(--ask); }
+.panel-help .link { font-size: inherit; }

@@ -14,9 +14,12 @@ interface AuthState {
   login: (username: string, password: string) => Promise<void>;
   register: (username: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  changePassword: (current: string, next: string) => Promise<void>;
+  /** Deletes the signed-in account and everything saved under it. `username` is typed to confirm. */
+  deleteAccount: (username: string) => Promise<void>;
 }
 
-async function post(path: string, body: object = {}): Promise<User> {
+async function post<T = User>(path: string, body: object = {}): Promise<T> {
   const response = await fetch(`/api/auth/${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -43,6 +46,13 @@ export const useAuth = create<AuthState>((set, get) => ({
   register: async (username, password) => set({ user: await post("register", { username, password }) }),
   logout: async () => {
     await post("logout");
+    set({ user: null });
+  },
+  changePassword: async (current, next) => {
+    await post("password", { current, next });
+  },
+  deleteAccount: async (username) => {
+    await post("delete", { username });
     set({ user: null });
   },
 }));

@@ -4,7 +4,7 @@ import { allPlaces, isWorking, placeOf, SAMPLE, shrink, useMadePlaces, type Made
 import { Stage, type Pin, type StageHandle } from "./Stage";
 import { standFor, STARTERS, type Starter } from "./starters";
 import { useOpenPalace, usePalaces } from "./store";
-import { afterSignIn, startSync } from "./sync";
+import { afterSignIn, forgetPalaces, signOut, startSync, useSyncNote } from "./sync";
 import { useAuth } from "@/lib/hooks/useAuth";
 import "@fontsource/libre-franklin/400.css";
 import "@fontsource/libre-franklin/500.css";
@@ -125,6 +125,9 @@ function Home({ onScience, onAccount, onPlaces, onExamples }: { onScience: () =>
   const role = useMadePlaces((s) => s.role);
   const { palaces, open, remove } = usePalaces();
   const user = useAuth((s) => s.user);
+  const note = useSyncNote((s) => s.note);
+  const [away, setAway] = useState("");
+  const leave = async () => setAway((await signOut()) ?? "");
   const make = () => usePalaces.setState({ screen: "make", openId: null });
   return (
     <section className="panel home">
@@ -173,15 +176,16 @@ function Home({ onScience, onAccount, onPlaces, onExamples }: { onScience: () =>
         <button className="btn is-quiet" onClick={onExamples}>Try an example</button>
         {role && <button className="btn is-quiet" onClick={onPlaces}>{role === "owner" ? "Your places" : "Make a room from your photo"}</button>}
       </div>
-      {palaces.length > 0 && (
+      {(palaces.length > 0 || user?.username) && (
         <p className="home-foot">
           {user?.username ? (
-            <>Saved to <strong>{user.username}</strong>. <button className="link" onClick={() => void useAuth.getState().logout()}>Sign out</button></>
+            <>Saved to <strong>{user.username}</strong>. <button className="link" onClick={onAccount}>Account</button> <button className="link" onClick={() => void leave()}>Sign out</button></>
           ) : (
             <>Saved in this browser. <button className="link" onClick={onAccount}>Keep them on every device</button></>
           )}
         </p>
       )}
+      {(away || note) && <p className="home-foot is-note" role="alert">{away || note}</p>}
     </section>
   );
 }
@@ -748,36 +752,159 @@ function Places({ onClose }: { onClose: () => void }) {
   );
 }
 
+type AccountView = "join" | "signin" | "manage" | "password" | "delete";
+
+const nameWhy = (name: string) => (name.length < 3 ? "Names need at least 3 characters." : name.length > 50 ? "Names can be up to 50 characters." : "");
+const passwordWhy = (password: string) => (password.length < 8 ? "Passwords need at least 8 characters." : password.length > 100 ? "Passwords can be up to 100 characters." : "");
+
+/** Make an account or sign in as a guest; look after the account once signed in. */
 function Account({ onClose }: { onClose: () => void }) {
+  const user = useAuth((s) => s.user);
+  const owner = useMadePlaces((s) => s.role === "owner");
+  const [view, setView] = useState<AccountView>(user?.username ? "manage" : "join");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [next, setNext] = useState("");
+  const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
+  const [done, setDone] = useState("");
   const [busy, setBusy] = useState(false);
-  const go = async (how: "login" | "register") => {
+  const body = useRef<HTMLFormElement>(null);
+  const opener = useRef<Element | null>(document.activeElement);
+  // Escape closes; focus goes into the sheet on open and back to where it was on close.
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && !busy && onClose();
+    addEventListener("keydown", key);
+    return () => removeEventListener("keydown", key);
+  }, [busy, onClose]);
+  useEffect(() => {
+    const first = body.current?.querySelector<HTMLInputElement>("input");
+    (first ?? body.current)?.focus({ preventScroll: true });
+  }, [view]);
+  useEffect(
+    () => () => {
+      const was = opener.current;
+      const back = was instanceof HTMLElement && was.isConnected ? was : document.querySelector<HTMLElement>(".home-foot .link");
+      back?.focus({ preventScroll: true });
+    },
+    [],
+  );
+
+  const show = (to: AccountView, message = "") => {
+    setView(to);
+    setError("");
+    setDone(message);
+    setPassword("");
+    setNext("");
+    setConfirm("");
+  };
+  const run = async (task: () => Promise<void>) => {
     setBusy(true);
     setError("");
     try {
-      await useAuth.getState()[how](username.trim(), password);
-      await afterSignIn();
-      await useMadePlaces.getState().load();
-      onClose();
+      await task();
     } catch (e) {
       setError((e as Error).message);
     }
     setBusy(false);
   };
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    if (view === "join" || view === "signin") {
+      const name = username.trim();
+      const why = view === "join" ? nameWhy(name) || passwordWhy(password) : name ? (password ? "" : "Enter your password.") : "Enter your name.";
+      if (why) return setError(why);
+      void run(async () => {
+        await useAuth.getState()[view === "join" ? "register" : "login"](name, password);
+        await afterSignIn();
+        await useMadePlaces.getState().load();
+        onClose();
+      });
+    } else if (view === "password") {
+      if (!password) return setError("Enter your current password.");
+      const why = passwordWhy(next);
+      if (why) return setError(why);
+      void run(async () => {
+        await useAuth.getState().changePassword(password, next);
+        show("manage", "Password changed. Your other devices are signed out.");
+      });
+    } else if (view === "delete") {
+      if (confirm.trim() !== user?.username) return setError("Type your name exactly to confirm.");
+      void run(async () => {
+        await useAuth.getState().deleteAccount(confirm.trim());
+        forgetPalaces();
+        await useMadePlaces.getState().load();
+        onClose();
+      });
+    }
+  };
+
+  const leave = () =>
+    void run(async () => {
+      const why = await signOut();
+      if (why) throw new Error(why);
+      await useMadePlaces.getState().load();
+      onClose();
+    });
+
+  const title = { join: "Keep your palaces on every device", signin: "Sign in", manage: "Your account", password: "Change your password", delete: "Delete your account" }[view];
+  const hint = (id: string, text: string) => <small className="hint" id={id}>{text}</small>;
+
   return (
-    <div className="sheet" role="dialog" aria-modal="true" aria-labelledby="account-title" onClick={onClose}>
-      <form className="sheet-body is-narrow" onClick={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); void go("register"); }}>
-        <h1 id="account-title">Keep your palaces on every device</h1>
-        <p className="panel-help">Pick a name and a password. No email needed. Your palaces in this browser come with you.</p>
-        <label className="field"><span>Name</span><input autoFocus autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} minLength={3} maxLength={32} required /></label>
-        <label className="field"><span>Password</span><input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} maxLength={100} required /></label>
+    <div className="sheet" role="dialog" aria-modal="true" aria-labelledby="account-title" onClick={() => !busy && onClose()}>
+      <form ref={body} tabIndex={-1} className="sheet-body is-narrow" onClick={(e) => e.stopPropagation()} onSubmit={submit} noValidate>
+        <h1 id="account-title">{title}</h1>
+
+        {view === "join" && <p className="panel-help">Pick a name and a password. No email needed. The palaces and rooms you made here come with you.</p>}
+        {view === "signin" && <p className="panel-help">The palaces and rooms you made here join the ones in your account.</p>}
+        {view === "manage" && <p className="panel-help">Signed in as <strong>{user?.username}</strong>. Your palaces are saved to this account and appear on any device you sign in on.</p>}
+        {view === "delete" && (
+          <p className="panel-help">
+            This deletes your account, your palaces and the rooms you made, here and in this browser. It can't be undone.
+            Photos you sent to World Labs stay in the site's World Labs project.
+          </p>
+        )}
+        {done && <p className="note" role="status">{done}</p>}
+
+        {(view === "join" || view === "signin") && (
+          <>
+            <label className="field"><span>Name</span><input autoComplete="username" autoCapitalize="none" spellCheck={false} value={username} onChange={(e) => setUsername(e.target.value)} maxLength={50} aria-describedby={view === "join" ? "account-name-rule" : undefined} />{view === "join" && hint("account-name-rule", "3 to 50 characters.")}</label>
+            <label className="field"><span>Password</span><input type="password" autoComplete={view === "join" ? "new-password" : "current-password"} value={password} onChange={(e) => setPassword(e.target.value)} maxLength={100} aria-describedby={view === "join" ? "account-password-rule" : undefined} />{view === "join" && hint("account-password-rule", "At least 8 characters. Nothing else is required.")}</label>
+          </>
+        )}
+        {view === "password" && (
+          <>
+            <label className="field"><span>Current password</span><input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} maxLength={100} /></label>
+            <label className="field"><span>New password</span><input type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} maxLength={100} aria-describedby="account-new-rule" />{hint("account-new-rule", "At least 8 characters. Your other devices are signed out.")}</label>
+          </>
+        )}
+        {view === "delete" && (
+          <label className="field"><span>Type <strong>{user?.username}</strong> to confirm</span><input autoComplete="off" autoCapitalize="none" spellCheck={false} value={confirm} onChange={(e) => setConfirm(e.target.value)} /></label>
+        )}
+
         {error && <p className="note" role="alert">{error}</p>}
-        <div className="panel-actions">
-          <button type="button" className="btn is-quiet" disabled={busy} onClick={() => void go("login")}>I have one: sign in</button>
-          <button className="btn is-go" disabled={busy}>Make it</button>
-        </div>
+
+        {view === "manage" ? (
+          <div className="account-actions">
+            <button type="button" className="btn is-quiet" disabled={busy} onClick={() => show("password")}>Change password</button>
+            <button type="button" className="btn is-quiet" disabled={busy} onClick={leave}>Sign out</button>
+            {!owner && <button type="button" className="btn is-quiet" disabled={busy} onClick={() => show("delete")}>Delete my account</button>}
+            <button type="button" className="btn is-go" onClick={onClose}>Close</button>
+            <p className="panel-help is-small">Signing out removes your palaces from this browser. They come back when you sign in.</p>
+          </div>
+        ) : (
+          <div className="panel-actions">
+            <button type="button" className="btn is-quiet" disabled={busy} onClick={view === "password" || view === "delete" ? () => show("manage") : onClose}>{view === "password" || view === "delete" ? "Back" : "Close"}</button>
+            <button type="submit" className={`btn ${view === "delete" ? "is-ask" : "is-go"}`} disabled={busy || (view === "delete" && confirm.trim() !== user?.username)}>
+              {{ join: busy ? "Making it" : "Make an account", signin: busy ? "Signing in" : "Sign in", password: busy ? "Changing" : "Change password", delete: busy ? "Deleting" : "Delete my account", manage: "" }[view]}
+            </button>
+          </div>
+        )}
+
+        {view === "join" && <p className="panel-help is-small">Already have an account? <button type="button" className="link" onClick={() => show("signin")}>Sign in</button></p>}
+        {view === "signin" && <p className="panel-help is-small">New here? <button type="button" className="link" onClick={() => show("join")}>Make an account</button></p>}
       </form>
     </div>
   );
