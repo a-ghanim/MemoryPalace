@@ -25,3 +25,6 @@ dist/
 
 # Worlds made from the command line
 harness/out/
+
+# Sample splat scenes from Spark's examples (World Labs); downloaded, not ours to commit
+client/public/sample/
