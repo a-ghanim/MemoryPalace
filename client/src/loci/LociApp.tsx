@@ -2,13 +2,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { check, isDue, placed, splitPlainly, type Mark, type Memory, type Palace, type Vec } from "./model";
 import { allPlaces, isWorking, placeOf, SAMPLE, shrink, useMadePlaces, type MadePlace } from "./places";
 import { Stage, type Pin, type StageHandle } from "./Stage";
-import { standFor } from "./starters";
+import { standFor, STARTERS, type Starter } from "./starters";
 import { useOpenPalace, usePalaces } from "./store";
 import { afterSignIn, startSync } from "./sync";
 import { useAuth } from "@/lib/hooks/useAuth";
-import "@fontsource/schibsted-grotesk/400.css";
-import "@fontsource/schibsted-grotesk/500.css";
-import "@fontsource/schibsted-grotesk/700.css";
+import "@fontsource/libre-franklin/400.css";
+import "@fontsource/libre-franklin/500.css";
+import "@fontsource/libre-franklin/600.css";
+import "@fontsource/libre-franklin/700.css";
 import "./loci.css";
 
 const DAY = 86_400_000;
@@ -45,7 +46,8 @@ export default function LociApp() {
   }, [waiting]);
   const [places, setPlaces] = useState(false);
   // While a sheet is open, what is under it is hidden and cannot be reached.
-  const sheetOpen = science || account || places;
+  const [examples, setExamples] = useState(false);
+  const sheetOpen = science || account || places || examples;
 
   const ready = palace ? placed(palace) : [];
   const asking = screen === "recall" && palace && session ? palace.memories.find((m) => m.id === session.queue[0]) ?? null : null;
@@ -85,7 +87,7 @@ export default function LociApp() {
       <Stage ref={stage} url={place.url} upright={place.upright} sharp={place.sharp} poster={place.poster} pins={pins} start={place.door} onTap={screen === "place" ? (at) => placing.current?.(at) : undefined} />
       <div className={sheetOpen ? "under is-under" : "under"} {...(sheetOpen ? { inert: "" } : {})}>
       <Bar palace={palace} screen={screen} />
-      {screen === "home" && <Home onScience={() => setScience(true)} onAccount={() => setAccount(true)} onPlaces={() => setPlaces(true)} />}
+      {screen === "home" && <Home onScience={() => setScience(true)} onAccount={() => setAccount(true)} onPlaces={() => setPlaces(true)} onExamples={() => setExamples(true)} />}
       {screen === "make" && <Make />}
       {screen === "place" && palace && <Place palace={palace} stage={stage} />}
       {screen === "walk" && palace && <Walk palace={palace} ready={ready} />}
@@ -95,6 +97,7 @@ export default function LociApp() {
       {science && <Science onClose={() => setScience(false)} />}
       {account && <Account onClose={() => setAccount(false)} />}
       {places && <Places onClose={() => setPlaces(false)} />}
+      {examples && <Examples onClose={() => setExamples(false)} />}
       <div className="credit">{place.credit}</div>
     </div>
   );
@@ -118,9 +121,9 @@ function Bar({ palace, screen }: { palace: Palace | null; screen: string }) {
   );
 }
 
-function Home({ onScience, onAccount, onPlaces }: { onScience: () => void; onAccount: () => void; onPlaces: () => void }) {
+function Home({ onScience, onAccount, onPlaces, onExamples }: { onScience: () => void; onAccount: () => void; onPlaces: () => void; onExamples: () => void }) {
   const role = useMadePlaces((s) => s.role);
-  const { palaces, open, addStarter, remove } = usePalaces();
+  const { palaces, open, remove } = usePalaces();
   const user = useAuth((s) => s.user);
   const make = () => usePalaces.setState({ screen: "make", openId: null });
   return (
@@ -167,9 +170,7 @@ function Home({ onScience, onAccount, onPlaces }: { onScience: () => void; onAcc
       )}
       <div className="home-actions">
         <button className="btn is-go" onClick={make}>Make a palace</button>
-        {!palaces.some((p) => p.name === "The twelve cranial nerves") && (
-          <button className="btn is-quiet" onClick={() => open(addStarter(), "walk")}>Try: the twelve cranial nerves</button>
-        )}
+        <button className="btn is-quiet" onClick={onExamples}>Try an example</button>
         {role && <button className="btn is-quiet" onClick={onPlaces}>{role === "owner" ? "Your places" : "Make a room from your photo"}</button>}
       </div>
       {palaces.length > 0 && (
@@ -778,6 +779,50 @@ function Account({ onClose }: { onClose: () => void }) {
           <button className="btn is-go" disabled={busy}>Make it</button>
         </div>
       </form>
+    </div>
+  );
+}
+
+/** The ready-made palaces, each already pinned round the sample flat. */
+function Examples({ onClose }: { onClose: () => void }) {
+  const { palaces, open, addStarter } = usePalaces();
+  const body = useRef<HTMLDivElement>(null);
+  const opener = useRef<Element | null>(document.activeElement);
+  // Escape closes; focus goes into the sheet on open and back to the button that opened it on close.
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && onClose();
+    addEventListener("keydown", key);
+    body.current?.focus({ preventScroll: true });
+    return () => {
+      removeEventListener("keydown", key);
+      const was = opener.current;
+      if (was instanceof HTMLElement && was.isConnected) was.focus({ preventScroll: true });
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const go = (which: Starter) => {
+    const have = palaces.find((p) => p.name === which.name);
+    open(have ? have.id : addStarter(which), "walk");
+    onClose();
+  };
+  return (
+    <div className="sheet is-bottom" role="dialog" aria-modal="true" aria-labelledby="examples-title" onClick={onClose}>
+      <div ref={body} tabIndex={-1} className="sheet-body is-narrow" onClick={(e) => e.stopPropagation()}>
+        <h1 id="examples-title">Try an example</h1>
+        <p className="panel-help">Each one is already pinned round this flat. Walk it once, then see what you remember.</p>
+        <ul className="list is-all" aria-label="Examples">
+          {STARTERS.map((which) => {
+            const have = palaces.some((p) => p.name === which.name);
+            return (
+              <li key={which.name} className="row">
+                <div className="row-main"><div className="row-name">{which.name}</div><div className="row-meta">{which.about}</div></div>
+                <button className="btn is-quiet" aria-label={`${have ? "Open" : "Try"}: ${which.name}`} onClick={() => go(which)}>{have ? "Open" : "Try"}</button>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="panel-actions"><button className="btn is-quiet" onClick={onClose}>Close</button></div>
+      </div>
     </div>
   );
 }

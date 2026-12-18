@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { isDue, makeId, newReview, placed, schedule, type Mark, type Memory, type Palace } from "./model";
-import { cranialNerves, offRetiredRooms } from "./starters";
+import { offRetiredRooms, starter, type Starter } from "./starters";
 
 export type Screen = "home" | "make" | "place" | "walk" | "recall" | "done";
 
@@ -20,7 +20,7 @@ interface State {
   session: Session | null;
   open: (id: string, screen: Screen) => void;
   home: () => void;
-  addStarter: () => string;
+  addStarter: (which: Starter) => string;
   create: (name: string, memories: Pick<Memory, "answer" | "fact">[], by: number | null, place: string) => string;
   update: (id: string, change: (palace: Palace) => Palace) => void;
   remove: (id: string) => void;
@@ -39,8 +39,8 @@ export const usePalaces = create<State>()(
       session: null,
       open: (id, screen) => set({ openId: id, screen, stop: 0, session: null }),
       home: () => set({ screen: "home", session: null }),
-      addStarter: () => {
-        const palace = cranialNerves();
+      addStarter: (which) => {
+        const palace = starter(which);
         set({ palaces: [palace, ...get().palaces] });
         return palace.id;
       },
