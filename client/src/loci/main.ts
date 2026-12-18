@@ -13,9 +13,10 @@ const stage = document.getElementById("stage")!;
 stage.appendChild(renderer.domElement);
 scene.add(new SparkRenderer({ renderer }));
 
-const room = new SplatMesh({ url: `/sample/${params.get("room") ?? "painted_bedroom.spz"}` });
-// The Spark sample scenes are stored with y pointing down; rooms Atlas builds (?upright) are not.
-if (!params.has("upright")) room.quaternion.set(1, 0, 0, 0);
+const room = new SplatMesh({ url: `/sample/${params.get("room") ?? "flat.spz"}` });
+// Rooms Atlas builds are upright. Spark's sample scenes (kept out of the build, in harness/scenes)
+// are stored with y pointing down: copy one into client/public/sample and add ?flip.
+if (params.has("flip")) room.quaternion.set(1, 0, 0, 0);
 scene.add(room);
 
 const look = (x: number, y: number, z: number, tx: number, ty: number, tz: number) => {

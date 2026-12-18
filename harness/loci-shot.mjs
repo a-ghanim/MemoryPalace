@@ -1,4 +1,4 @@
-// node shoot.mjs out.jpg "room=painted_bedroom.spz" "[x,y,z,tx,ty,tz]" [js-after]
+// node harness/loci-shot.mjs out.jpg "room=flat.spz" "[x,y,z,tx,ty,tz]" [js-after]   (add &flip for a Spark sample scene)
 import { chromium } from "playwright-core";
 const [out, query, view, extra] = process.argv.slice(2);
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, headless: false, args: ["--headless=new", "--use-angle=metal", "--ignore-gpu-blocklist"] });

@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { isDue, makeId, newReview, placed, schedule, type Mark, type Memory, type Palace } from "./model";
-import { cranialNerves } from "./starters";
+import { cranialNerves, offRetiredRooms } from "./starters";
 
 export type Screen = "home" | "make" | "place" | "walk" | "recall" | "done";
 
@@ -77,7 +77,16 @@ export const usePalaces = create<State>()(
         set({ session: next, screen: queue.length ? "recall" : "done" });
       },
     }),
-    { name: "memory-palace:loci", version: 1, partialize: (state) => ({ palaces: state.palaces }) },
+    {
+      name: "memory-palace:loci",
+      version: 2,
+      partialize: (state) => ({ palaces: state.palaces }),
+      // Version 2 retired the painted bedroom for the sunny flat.
+      migrate: (saved) => {
+        const state = saved as { palaces?: Palace[] };
+        return { ...state, palaces: (state.palaces ?? []).map((palace) => offRetiredRooms(palace)) } as State;
+      },
+    },
   ),
 );
 

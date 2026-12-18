@@ -1,5 +1,6 @@
 import { useAuth } from "@/lib/hooks/useAuth";
 import type { Palace } from "./model";
+import { offRetiredRooms } from "./starters";
 import { usePalaces } from "./store";
 
 /**
@@ -15,8 +16,9 @@ async function pull() {
   if (!reply?.ok) return;
   const theirs = (await reply.json()) as Palace[];
   const mine = new Map(usePalaces.getState().palaces.map((p) => [p.id, p]));
-  for (const palace of theirs) {
-    sent.set(palace.id, palace.updatedAt);
+  for (const saved of theirs) {
+    sent.set(saved.id, saved.updatedAt);
+    const palace = offRetiredRooms(saved); // a moved palace has a newer date, so it is sent back
     const here = mine.get(palace.id);
     if (!here || here.updatedAt < palace.updatedAt) mine.set(palace.id, palace);
   }

@@ -43,3 +43,28 @@ export function cranialNerves(now = Date.now()): Palace {
     })),
   };
 }
+
+/** Rooms the app no longer offers. A palace saved in one moves to the default room. */
+const RETIRED = new Set(["painted-bedroom"]);
+
+/**
+ * Moves a palace out of a retired room. Memories of the example find their new spots in the
+ * sample room; anything else is unpinned, to be placed again, rather than left floating where a
+ * spot in the old room used to be. Returns the same palace when there is nothing to move.
+ */
+export function offRetiredRooms(palace: Palace, now = Date.now()): Palace {
+  if (!RETIRED.has(palace.place)) return palace;
+  const place = SAMPLE;
+  const known = new Map(NERVES.map(([spot, at, answer, , image]) => [answer, { spot, at, image }]));
+  return {
+    ...palace,
+    place: place.id,
+    updatedAt: now,
+    memories: palace.memories.map((memory) => {
+      const again = known.get(memory.answer);
+      return again
+        ? { ...memory, ...again, from: standFor(again.at, place.door.from, place.reach) }
+        : { ...memory, spot: "", at: null, from: null };
+    }),
+  };
+}
