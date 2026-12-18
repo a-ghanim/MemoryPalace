@@ -46,7 +46,7 @@ The site opens at http://localhost:5012, and the API runs at http://localhost:87
 
 - Palaces live in the browser and are copied to the server, as a guest until you pick a name and password. Thirty each. Nobody else can read or overwrite yours.
 - Only the owner can make a room from photos, so visitors never spend Atlas credit. Anyone else's upload is turned away before it is read.
-- Each visitor has daily allowances for AI, sign-ups, sign-ins and saves, and a burst limit of 90 changes a minute. The demo as a whole stops before a free allowance runs out.
+- Each visitor has daily allowances for AI, guest accounts, sign-ins and saves, and a burst limit of 90 changes a minute. Each kind of action also has a daily cap for the whole site.
 
 ## Project layout
 
@@ -60,7 +60,7 @@ shared/schema.ts      the database tables and the shapes client and server agree
 harness/              screenshots of the app, and the records of the 20-topic tests (JUDGE.md, RESULT-*.md)
 ```
 
-The first version's code, which those tests judged, is in the git history before the commit that removed it.
+Two earlier versions are in the git history, before the commit that removed them: the original app (themed 3D rooms, multiplayer), and the 3D worlds drawn from the subject, which the 20-topic tests judged.
 
 ## Credits
 
