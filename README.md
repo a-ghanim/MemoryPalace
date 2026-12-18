@@ -19,7 +19,7 @@ The room to try is a sunny flat, with the twelve cranial nerves as an example pa
 ## Stack
 
 - **Client:** React 18, TypeScript, Vite, Tailwind, Zustand, Three.js with Spark for the rooms.
-- **Server:** an Express app inside one Cloudflare Durable Object, with its own SQLite database (Drizzle). A second, small Worker serves the site and passes `/api` to it (`site/`).
+- **Server:** an Express app inside one Cloudflare Durable Object, with its own SQLite database (Drizzle). Cloudflare Pages serves the site and passes `/api` to it (`pages/`).
 - **AI:** Claude splits material into memories and writes the pictures. World Labs Atlas builds rooms from photos.
 
 ## Run it locally
