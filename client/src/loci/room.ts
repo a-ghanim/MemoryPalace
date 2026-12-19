@@ -159,13 +159,23 @@ export class Room {
   walkTo(x: number, y: number): boolean {
     if (!this.floor || !this.opened) return false;
     const hit = this.pick(x, y);
-    if (!hit) return false;
+    // The room's own hit test can miss (a thin or see-through part). Then walk the way of the tap,
+    // as far as the floor goes, and face that way.
+    const ray = this.raycaster.ray.direction.clone();
     // A tap during a glide between stops ends it where it is.
     this.flight = null;
     const here = { x: this.from.x, z: this.from.z };
-    const thing = hit[1] > 0.25;
-    let goal = { x: hit[0], z: hit[2] };
-    if (thing) {
+    const thing = !!hit && hit[1] > 0.25;
+    let goal = hit ? { x: hit[0], z: hit[2] } : here;
+    if (!hit) {
+      const flat = Math.hypot(ray.x, ray.z);
+      if (flat < 0.1) return false;
+      for (let d = 0.1; d <= 8; d += 0.1) {
+        const p = { x: here.x + (ray.x / flat) * d, z: here.z + (ray.z / flat) * d };
+        if (!this.floor.free(p)) break;
+        goal = p;
+      }
+    } else if (thing) {
       const [dx, dz] = [here.x - hit[0], here.z - hit[2]];
       const far = Math.hypot(dx, dz) || 1;
       goal = far <= VIEW ? here : { x: hit[0] + (dx / far) * VIEW, z: hit[2] + (dz / far) * VIEW };
@@ -177,7 +187,9 @@ export class Room {
     const end = path.length ? path[path.length - 1] : this.from.clone();
     const was = heading(this.aim());
     let will = was;
-    if (thing) {
+    if (!hit) {
+      will = { turn: heading(ray).turn, tilt: THREE.MathUtils.clamp(heading(ray).tilt, -0.5, 0.5) };
+    } else if (thing) {
       // Face the thing, not tilted further than about 30° up or down.
       const look = heading(new THREE.Vector3(...hit).sub(end).normalize());
       will = { turn: look.turn, tilt: THREE.MathUtils.clamp(look.tilt, -0.5, 0.5) };
@@ -362,3 +374,4 @@ export class Room {
     this.renderer.domElement.remove();
   }
 }
+
