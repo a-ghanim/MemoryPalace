@@ -10,6 +10,8 @@ export interface Place {
   credit: string;
   /** How far you can step from where the scene was captured before it smears. */
   reach: number;
+  /** How close a stop takes you to its spot, in metres. 1.8 when left out. */
+  near?: number;
   /**
    * Half the angle, around the way the photo looked, in which the room is sharp. Turning further
    * shows what Atlas imagined behind the photo, which smears, so the view stops there. Left out
@@ -39,7 +41,9 @@ export const SAMPLE: Place = {
   door: { from: [0, 1.35, -1], to: [0, 1.3, -5] },
   credit: "Room by World Labs Atlas, from an AI-generated picture",
   poster: "/sample/flat-poster.jpg",
-  reach: 1.6,
+  // The full build holds up further in, so a stop takes you up to 3.2 m in and 1.5 m from its spot (closer, the TV and the monstera fill the view).
+  reach: 3.2,
+  near: 1.5,
   // No sharp cone: the full build of 19 Dec holds together all the way round, up to the ceiling
   // and down to the floor, so the view turns freely. The draft before it smeared past about 55°.
   upright: true,

@@ -1,11 +1,11 @@
 import { makeId, newReview, type Palace, type Vec } from "./model";
 import { SAMPLE } from "./places";
 
-/** Where to stand to see a spot: a step or two toward it from the door, never past the edge. */
-export function standFor(at: Vec, door: Vec, reach: number): Vec {
+/** Where to stand to see a spot: up to `reach` toward it from the door, and no nearer to it than `near`. */
+export function standFor(at: Vec, door: Vec, reach: number, near = 1.8): Vec {
   const [dx, dz] = [at[0] - door[0], at[2] - door[2]];
   const far = Math.hypot(dx, dz) || 1;
-  const step = Math.min(reach, Math.max(0, far - 1.8));
+  const step = Math.min(reach, Math.max(0, far - near));
   return [door[0] + (dx / far) * step, door[1], door[2] + (dz / far) * step];
 }
 
@@ -124,7 +124,7 @@ export function starter(which: Starter, now = Date.now()): Palace {
     updatedAt: now,
     memories: which.rows.map(([spot, answer, fact, image]) => {
       const at = SPOT.get(spot)!;
-      return { id: makeId(), spot, at, answer, fact, image, from: standFor(at, place.door.from, place.reach), review: newReview() };
+      return { id: makeId(), spot, at, answer, fact, image, from: standFor(at, place.door.from, place.reach, place.near), review: newReview() };
     }),
   };
 }
@@ -150,7 +150,7 @@ export function offRetiredRooms(palace: Palace, now = Date.now()): Palace {
     memories: palace.memories.map((memory) => {
       const again = known.get(memory.answer);
       return again
-        ? { ...memory, ...again, from: standFor(again.at, place.door.from, place.reach) }
+        ? { ...memory, ...again, from: standFor(again.at, place.door.from, place.reach, place.near) }
         : { ...memory, spot: "", at: null, from: null };
     }),
   };

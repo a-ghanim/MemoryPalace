@@ -61,4 +61,10 @@ describe("standFor", () => {
     expect(z).toBeCloseTo(-2.6);
     expect(standFor([0, 1, -1.5], door, 1.6)).toEqual([0, 1.35, -1]);
   });
+
+  it("goes as close as the room allows", () => {
+    const door: [number, number, number] = [0, 1.35, -1];
+    expect(standFor([0, 1.3, -5], door, 3.2, 1.5)[2]).toBeCloseTo(-3.5);
+    expect(standFor([0, 1.3, -9], door, 3.2, 1.5)[2]).toBeCloseTo(-4.2);
+  });
 });

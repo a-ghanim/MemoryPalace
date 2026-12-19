@@ -298,7 +298,7 @@ function Place({ palace, stage }: { palace: Palace; stage: React.RefObject<Stage
   placing.current = (at) => {
     if (!next || naming) return;
     const view = stage.current?.view();
-    const from = view ? ([view.from[0], place.door.from[1], view.from[2]] as Vec) : standFor(at, place.door.from, place.reach);
+    const from = view ? ([view.from[0], place.door.from[1], view.from[2]] as Vec) : standFor(at, place.door.from, place.reach, place.near);
     update(palace.id, (p) => ({ ...p, memories: p.memories.map((m) => (m.id === next.id ? { ...m, at, from } : m)) }));
     setNaming({ id: next.id, spot: "" });
   };
