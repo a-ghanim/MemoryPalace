@@ -72,6 +72,7 @@ describe("check, in Arabic", () => {
   it("still tells one phrase from another", () => {
     expect(check("مع السلامة", "صباح الخير")).toBe(false);
     expect(check("الله", "إن شاء الله")).toBeNull();
+    expect(check("ميلاد", "يلا")).toBe(false);
   });
 });
 

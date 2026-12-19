@@ -114,8 +114,9 @@ export function check(typed: string, answer: string): boolean | null {
   if (!words.length) return null;
   if (words.every((word) => /^\d+$/.test(word))) return said.replace(/\D/g, "") === words.join("");
   // Arabic phrases are written run together as often as apart (الحمدلله, انشاء الله), so for them
-  // the whole phrase counts wherever it is said, spaces or not.
-  if (ARABIC.test(answer) && said.replace(/ /g, "").includes(words.join(""))) return true;
+  // the whole phrase counts wherever it is said, spaces or not. Not a short one: يلا is inside ميلاد.
+  const joined = words.join("");
+  if (ARABIC.test(answer) && joined.length >= 4 && said.replace(/ /g, "").includes(joined)) return true;
   const heard = said.split(" ");
   const key = words.filter((word) => word.length > 2);
   const found = (word: string) =>

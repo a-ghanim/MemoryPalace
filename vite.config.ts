@@ -20,6 +20,8 @@ export default defineConfig({
     emptyOutDir: true,
   },
   server: {
+    // Vite serves files outside client/ by path. Keep the secrets file out; the rest are Vite's defaults.
+    fs: { deny: [".env", ".env.*", ".dev.vars", "*.{crt,pem}", "**/.git/**"] },
     proxy: {
       "/api": "http://localhost:8788",
     },
