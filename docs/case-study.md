@@ -35,7 +35,7 @@ The bug was fixed (31 unlit steps to 0, checked by a script over all 20 worlds).
 
 The method asks for a place you can walk. A room you already know works, and one study found that a virtual place learned in a few minutes worked as well (Legge et al., 2012).
 
-So the app stopped drawing subjects and started using real rooms. World Labs' Atlas makes a Gaussian splat, a photoreal 3D scene, from ordinary photos of a room, and their open-source Spark library draws it in the browser. Abdou made the call: "Let's reimagine Memory Palace with the World Labs Atlas."
+So the app stopped drawing subjects and started using real rooms. World Labs' Atlas makes a Gaussian splat, a photoreal 3D scene, from ordinary photos of a room, and their open-source Spark library draws it in the browser. Abdou made the call to rebuild Memory Palace around Atlas.
 
 ## What it does now
 
