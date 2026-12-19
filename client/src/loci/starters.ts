@@ -179,7 +179,7 @@ export function offRetiredRooms(palace: Palace, now = Date.now()): Palace {
  * came in could stand off the walkable floor. Spots you placed yourself,
  * and other rooms, are left alone. Returns the same palace when nothing moves.
  */
-export function restand(palace: Palace): Palace {
+export function restand(palace: Palace, now = Date.now()): Palace {
   if (palace.place !== SAMPLE.id) return palace;
   const known = new Set([...SPOT.values()].map((at) => at.join(",")));
   let moved = false;
@@ -190,5 +190,6 @@ export function restand(palace: Palace): Palace {
     moved = true;
     return { ...memory, from };
   });
-  return moved ? { ...palace, memories } : palace;
+  // A newer date, so the moved palace is the one kept and sent to the account.
+  return moved ? { ...palace, memories, updatedAt: now } : palace;
 }

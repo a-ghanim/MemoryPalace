@@ -16,8 +16,11 @@ export interface StageHandle {
   view: () => { from: Vec; to: Vec } | null;
 }
 
-/** Keys that walk, as [ahead, right]. The left and right arrows are left to step between stops. */
-const WALK_KEYS: Record<string, [number, number]> = { w: [1, 0], arrowup: [1, 0], s: [-1, 0], arrowdown: [-1, 0], a: [0, -1], d: [0, 1] };
+/**
+ * Keys that walk, as [ahead, right], by where they sit on the keyboard, so W A S D work on an
+ * Arabic or any other layout. The left and right arrows are left to step between stops.
+ */
+const WALK_KEYS: Record<string, [number, number]> = { KeyW: [1, 0], ArrowUp: [1, 0], KeyS: [-1, 0], ArrowDown: [-1, 0], KeyA: [0, -1], KeyD: [0, 1] };
 
 /**
  * The room, filling the window, with pins laid over it. Drag to look around. A tap that is not a
@@ -66,6 +69,7 @@ export const Stage = forwardRef<
           const axis = Math.atan2(-(start.to[0] - start.from[0]), -(start.to[2] - start.from[2]));
           made = new Room(host.current!, url, upright, sharp ? { half: sharp, axis } : null, floor ? new Floor(floor) : null);
           made.onWalked = (on) => walkedRef.current?.(on);
+          walkedRef.current?.(false);
           room.current = made;
           made.frameShift = queued.current.framed === true ? 1 : 0;
           made.panelShift = queued.current.framed === "panel" ? 1 : 0;
@@ -109,7 +113,7 @@ export const Stage = forwardRef<
         room.current?.move(Math.sign(ahead), Math.sign(right));
       };
       const press = (event: KeyboardEvent) => {
-        const key = event.key.toLowerCase();
+        const key = event.code;
         if (!(key in WALK_KEYS) || event.metaKey || event.ctrlKey || event.altKey) return;
         if ((event.target as HTMLElement | null)?.closest?.("input, textarea, select, [contenteditable]")) return;
         event.preventDefault();
@@ -117,7 +121,7 @@ export const Stage = forwardRef<
         apply();
       };
       const lift = (event: KeyboardEvent) => {
-        if (down.delete(event.key.toLowerCase())) apply();
+        if (down.delete(event.code)) apply();
       };
       const clear = () => {
         down.clear();

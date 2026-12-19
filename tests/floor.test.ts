@@ -27,10 +27,13 @@ describe("the sunny flat's floor", () => {
   });
 
   it("stops you at the wall, sliding along it", () => {
-    let p = { x: 0.2, z: -4 };
+    const start = { x: 0.2, z: -4 };
+    let p = start;
     for (let i = 0; i < 400; i++) p = floor.step(p, 0.02, -0.01);
     expect(floor.free(p)).toBe(true);
-    expect(p.x).toBeLessThan(2.5);
+    expect(Math.hypot(p.x - start.x, p.z - start.z)).toBeGreaterThan(0.3);
+    // Stuck at the wall: one more step that way goes nowhere.
+    expect(floor.step(p, 0.02, 0)).toEqual(p);
   });
 
   it("from a stop a little off the floor, goes anywhere no further off", () => {

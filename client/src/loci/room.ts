@@ -119,7 +119,11 @@ export class Room {
   /** Hold or let go of a walking key: `ahead` and `right` are -1, 0 or 1. */
   move(ahead: number, right: number) {
     this.keys = { ahead, right };
-    if (ahead || right) this.stroll = [];
+    // A key stops a walk to a tapped spot, and starts from standing: the walk's pace is a speed, not a heading.
+    if ((ahead || right) && this.stroll.length) {
+      this.stroll = [];
+      this.pace.set(0, 0);
+    }
   }
 
   /**
