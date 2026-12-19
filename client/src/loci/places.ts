@@ -1,5 +1,7 @@
 import { create } from "zustand";
 import type { Vec } from "./model";
+import type { FloorMap } from "./floor";
+import { FLAT_FLOOR } from "./flatFloor";
 
 export interface Place {
   id: string;
@@ -22,6 +24,8 @@ export interface Place {
   poster?: string;
   /** Stored the right way up, as Atlas builds them. The Spark sample scenes are stored with y pointing down. */
   upright?: boolean;
+  /** Where you can walk, made from the room by scripts/floor-map.mjs. Without one you only go stop to stop. */
+  floor?: FloorMap;
 }
 
 /**
@@ -47,6 +51,7 @@ export const SAMPLE: Place = {
   // No sharp cone: the full build of 19 Dec holds together all the way round, up to the ceiling
   // and down to the floor, so the view turns freely. The draft before it smeared past about 55°.
   upright: true,
+  floor: FLAT_FLOOR,
 };
 
 export interface MadePlace {

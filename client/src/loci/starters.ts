@@ -1,5 +1,6 @@
 import { makeId, newReview, type Palace, type Vec } from "./model";
-import { SAMPLE } from "./places";
+import { SAMPLE, type Place } from "./places";
+import { Floor, type FloorMap } from "./floor";
 
 /** Where to stand to see a spot: up to `reach` toward it from the door, and no nearer to it than `near`. */
 export function standFor(at: Vec, door: Vec, reach: number, near = 1.8): Vec {
@@ -7,6 +8,22 @@ export function standFor(at: Vec, door: Vec, reach: number, near = 1.8): Vec {
   const far = Math.hypot(dx, dz) || 1;
   const step = Math.min(reach, Math.max(0, far - near));
   return [door[0] + (dx / far) * step, door[1], door[2] + (dz / far) * step];
+}
+
+const floors = new WeakMap<FloorMap, Floor>();
+
+/**
+ * Where to stand to see a spot in this place. In a room you can walk, that is on the free floor
+ * nearest the spot `standFor` gives, so a stop never puts you against a wall or over the sofa,
+ * and you can walk on from every stop.
+ */
+export function standIn(place: Place, at: Vec): Vec {
+  const from = standFor(at, place.door.from, place.reach, place.near);
+  if (!place.floor) return from;
+  let floor = floors.get(place.floor);
+  if (!floor) floors.set(place.floor, (floor = new Floor(place.floor)));
+  const on = floor.nearest({ x: from[0], z: from[2] });
+  return on ? [+on.x.toFixed(3), from[1], +on.z.toFixed(3)] : from;
 }
 
 type Row = [spot: string, at: Vec, answer: string, fact: string, image: string];
@@ -124,7 +141,7 @@ export function starter(which: Starter, now = Date.now()): Palace {
     updatedAt: now,
     memories: which.rows.map(([spot, answer, fact, image]) => {
       const at = SPOT.get(spot)!;
-      return { id: makeId(), spot, at, answer, fact, image, from: standFor(at, place.door.from, place.reach, place.near), review: newReview() };
+      return { id: makeId(), spot, at, answer, fact, image, from: standIn(place, at), review: newReview() };
     }),
   };
 }
@@ -150,7 +167,7 @@ export function offRetiredRooms(palace: Palace, now = Date.now()): Palace {
     memories: palace.memories.map((memory) => {
       const again = known.get(memory.answer);
       return again
-        ? { ...memory, ...again, from: standFor(again.at, place.door.from, place.reach, place.near) }
+        ? { ...memory, ...again, from: standIn(place, again.at) }
         : { ...memory, spot: "", at: null, from: null };
     }),
   };
@@ -158,7 +175,8 @@ export function offRetiredRooms(palace: Palace, now = Date.now()): Palace {
 
 /**
  * Stands the example's stops in the sunny flat where the room now puts them. Palaces saved before
- * the full build of 19 Dec kept the draft's spots, short of the door. Spots you placed yourself,
+ * the full build of 19 Dec kept the draft's spots, short of the door; those saved before walking
+ * came in could stand off the walkable floor. Spots you placed yourself,
  * and other rooms, are left alone. Returns the same palace when nothing moves.
  */
 export function restand(palace: Palace): Palace {
@@ -167,7 +185,7 @@ export function restand(palace: Palace): Palace {
   let moved = false;
   const memories = palace.memories.map((memory) => {
     if (!memory.at || !memory.from || !known.has(memory.at.join(","))) return memory;
-    const from = standFor(memory.at, SAMPLE.door.from, SAMPLE.reach, SAMPLE.near);
+    const from = standIn(SAMPLE, memory.at);
     if (from.every((v, i) => Math.abs(v - memory.from![i]) < 1e-6)) return memory;
     moved = true;
     return { ...memory, from };

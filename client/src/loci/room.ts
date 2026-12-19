@@ -1,12 +1,18 @@
 import * as THREE from "three";
 import { SparkRenderer, SplatMesh } from "@sparkjsdev/spark";
 import type { Vec } from "./model";
+import type { Floor } from "./floor";
+
+/** Walking pace, metres a second. */
+const PACE = 1.4;
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 
 /**
  * One place you can stand in. You stand at a spot and turn to look; going to the next stop
- * glides you there. Pins live in the page, laid over the room where their points fall.
+ * glides you there. In a room with a floor map you can also walk: hold a key, or tap the floor
+ * and be walked there round whatever is in the way. Pins live in the page, laid over the room
+ * where their points fall.
  */
 export class Room {
   readonly ready: Promise<void>;
@@ -31,13 +37,23 @@ export class Room {
   /** 1 when a panel covers the lower part of a tall screen, so the room is framed in the strip above it. */
   panelShift = 0;
   private calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  /** Keys held down, each -1, 0 or 1: ahead and to the right. */
+  private keys = { ahead: 0, right: 0 };
+  private pace = new THREE.Vector2();
+  /** A walk to a tapped spot: the corners left to pass, at walking pace. */
+  private stroll: THREE.Vector3[] = [];
+  /** Moved off where the last go() put you. */
+  private walked = false;
+  /** How far off the free floor you may stand: where the last stop put you, shrinking as you leave it. Null until worked out. */
+  private slack: number | null = null;
+  onWalked: (walked: boolean) => void = () => {};
   onFrame: (project: (point: Vec) => { x: number; y: number; seen: boolean }) => void = () => {};
 
   /**
    * `sharp`: the cone, around the way the photo looked (`axis`, a turn about the vertical from
    * facing -Z), in which the room is sharp. The view is kept inside it; null lets you turn all round.
    */
-  constructor(private host: HTMLElement, url: string, upright = false, private sharp: { half: number; axis: number } | null = null) {
+  constructor(private host: HTMLElement, url: string, upright = false, private sharp: { half: number; axis: number } | null = null, private floor: Floor | null = null) {
     this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
     this.camera = new THREE.PerspectiveCamera(this.fov(), 1, 0.01, 200);
@@ -75,6 +91,10 @@ export class Room {
   go(from: Vec, to: Vec, jump = false) {
     const [next, aim] = [new THREE.Vector3(...from), new THREE.Vector3(...to)];
     this.yaw = this.pitch = 0;
+    this.stroll = [];
+    this.pace.set(0, 0);
+    this.slack = null;
+    this.setWalked(false);
     if (jump || this.calm) {
       this.flight = null;
       this.from.copy(next);
@@ -90,6 +110,85 @@ export class Room {
     const k = (this.camera.fov * Math.PI) / 180 / this.host.clientHeight;
     this.yaw = THREE.MathUtils.clamp(this.yaw - dx * k, -Math.PI, Math.PI);
     this.pitch = THREE.MathUtils.clamp(this.pitch - dy * k, -1.1, 1.1);
+  }
+
+  get canWalk() {
+    return this.floor !== null;
+  }
+
+  /** Hold or let go of a walking key: `ahead` and `right` are -1, 0 or 1. */
+  move(ahead: number, right: number) {
+    this.keys = { ahead, right };
+    if (ahead || right) this.stroll = [];
+  }
+
+  /**
+   * Walk to the floor under a spot on the screen, or to the floor next to the thing there, going
+   * round what is in the way. Returns false when there is nowhere to go (the sky, a wall far off).
+   */
+  walkTo(x: number, y: number): boolean {
+    if (!this.floor || this.flight) return false;
+    const hit = this.pick(x, y);
+    if (!hit) return false;
+    const corners = this.floor.route({ x: this.from.x, z: this.from.z }, { x: hit[0], z: hit[2] });
+    if (!corners || corners.length < 2) return false;
+    const eye = this.from.y;
+    const path = corners.slice(1).map((c) => new THREE.Vector3(c.x, eye, c.z));
+    if (this.calm) {
+      this.shift(path[path.length - 1].clone().sub(this.from));
+      return true;
+    }
+    this.stroll = path;
+    return true;
+  }
+
+  private setWalked(on: boolean) {
+    if (on === this.walked) return;
+    this.walked = on;
+    this.onWalked(on);
+  }
+
+  /** Move where you stand and what you face by the same amount, so the view keeps its heading. */
+  private shift(by: THREE.Vector3) {
+    if (by.lengthSq() === 0) return;
+    this.from.add(by);
+    this.to.add(by);
+    this.setWalked(true);
+  }
+
+  private walk(dt: number) {
+    if (!this.floor || this.flight) return;
+    if (this.stroll.length) {
+      // Speed up over about 300 ms, and slow down over the last half metre.
+      const next = this.stroll[0];
+      const gap = Math.hypot(next.x - this.from.x, next.z - this.from.z);
+      let left = gap;
+      for (let i = 1; i < this.stroll.length; i++) left += this.stroll[i].distanceTo(this.stroll[i - 1]);
+      const speed = Math.min(this.pace.length() + (PACE * dt) / 0.3, PACE, Math.max(0.3, (left / 0.5) * PACE));
+      this.pace.set(speed, 0);
+      const go = Math.min(gap, speed * dt);
+      if (gap > 0) this.shift(new THREE.Vector3(((next.x - this.from.x) / gap) * go, 0, ((next.z - this.from.z) / gap) * go));
+      if (gap - go < 1e-3) this.stroll.shift();
+      if (!this.stroll.length) this.pace.set(0, 0);
+      return;
+    }
+    // Keys: speed up and slow down over about 150 ms, heading where you look.
+    const ahead = new THREE.Vector3();
+    this.camera.getWorldDirection(ahead);
+    ahead.y = 0;
+    if (ahead.lengthSq() < 1e-6) return;
+    ahead.normalize();
+    const right = new THREE.Vector3(-ahead.z, 0, ahead.x);
+    const want = new THREE.Vector2(ahead.x * this.keys.ahead + right.x * this.keys.right, ahead.z * this.keys.ahead + right.z * this.keys.right);
+    if (want.lengthSq() > 1) want.normalize();
+    want.multiplyScalar(PACE);
+    const k = this.calm ? 1 : 1 - Math.exp(-dt / 0.05);
+    this.pace.lerp(want, k);
+    if (this.pace.lengthSq() < 1e-4) return this.pace.set(0, 0);
+    this.slack ??= this.floor.offBy({ x: this.from.x, z: this.from.z });
+    const at = this.floor.step({ x: this.from.x, z: this.from.z }, this.pace.x * dt, this.pace.y * dt, this.slack);
+    this.shift(new THREE.Vector3(at.x - this.from.x, 0, at.z - this.from.z));
+    if (this.slack > 0) this.slack = Math.min(this.slack, this.floor.offBy(at));
   }
 
   hold(on: boolean) {
@@ -123,6 +222,7 @@ export class Room {
     }
     const dt = this.last ? Math.min(0.1, Math.max(0, (time - this.last) / 1000)) : 1 / 60;
     this.last = time;
+    this.walk(dt);
     // A slow breath, so the room reads as space rather than a picture.
     const sway = this.calm ? 0 : Math.sin(time / 2400) * 0.012;
     this.camera.position.copy(this.from);

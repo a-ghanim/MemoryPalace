@@ -1,6 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { Vec } from "./model";
 import type { Room } from "./room";
+import { Floor, type FloorMap } from "./floor";
 
 export interface Pin {
   id: string;
@@ -15,12 +16,19 @@ export interface StageHandle {
   view: () => { from: Vec; to: Vec } | null;
 }
 
+/** Keys that walk, as [ahead, right]. The left and right arrows are left to step between stops. */
+const WALK_KEYS: Record<string, [number, number]> = { w: [1, 0], arrowup: [1, 0], s: [-1, 0], arrowdown: [-1, 0], a: [0, -1], d: [0, 1] };
+
 /**
  * The room, filling the window, with pins laid over it. Drag to look around. A tap that is not a
- * drag is passed on with the point in the room it landed on.
+ * drag is passed on with the point in the room it landed on. In a room with a floor map, `walk`
+ * lets you walk: "keys" with the keyboard only, true with a tap on the floor as well.
  */
-export const Stage = forwardRef<StageHandle, { url: string; upright?: boolean; sharp?: number; poster?: string; pins: Pin[]; onTap?: (at: Vec, x: number, y: number) => void; start: { from: Vec; to: Vec } }>(
-  function Stage({ url, upright, sharp, poster, pins, onTap, start }, ref) {
+export const Stage = forwardRef<
+  StageHandle,
+  { url: string; upright?: boolean; sharp?: number; poster?: string; floor?: FloorMap; walk?: boolean | "keys"; onWalked?: (walked: boolean) => void; pins: Pin[]; onTap?: (at: Vec, x: number, y: number) => void; start: { from: Vec; to: Vec } }
+>(
+  function Stage({ url, upright, sharp, poster, floor, walk = false, onWalked, pins, onTap, start }, ref) {
     const host = useRef<HTMLDivElement>(null);
     const room = useRef<Room | null>(null);
     const nodes = useRef(new Map<string, HTMLDivElement>());
@@ -56,7 +64,8 @@ export const Stage = forwardRef<StageHandle, { url: string; upright?: boolean; s
           if (gone) return;
           // The photo looked the way you face at the door; the room is sharp around that.
           const axis = Math.atan2(-(start.to[0] - start.from[0]), -(start.to[2] - start.from[2]));
-          made = new Room(host.current!, url, upright, sharp ? { half: sharp, axis } : null);
+          made = new Room(host.current!, url, upright, sharp ? { half: sharp, axis } : null, floor ? new Floor(floor) : null);
+          made.onWalked = (on) => walkedRef.current?.(on);
           room.current = made;
           made.frameShift = queued.current.framed === true ? 1 : 0;
           made.panelShift = queued.current.framed === "panel" ? 1 : 0;
@@ -85,7 +94,47 @@ export const Stage = forwardRef<StageHandle, { url: string; upright?: boolean; s
         made?.dispose();
         room.current = null;
       };
-    }, [url, upright]);
+    }, [url, upright, floor]);
+
+    const walkedRef = useRef(onWalked);
+    walkedRef.current = onWalked;
+
+    // Walking keys, held down: tracked by keydown and keyup, and all let go when the window loses focus.
+    useEffect(() => {
+      if (!walk || !floor) return;
+      const down = new Set<string>();
+      const apply = () => {
+        let [ahead, right] = [0, 0];
+        for (const key of down) [ahead, right] = [ahead + WALK_KEYS[key][0], right + WALK_KEYS[key][1]];
+        room.current?.move(Math.sign(ahead), Math.sign(right));
+      };
+      const press = (event: KeyboardEvent) => {
+        const key = event.key.toLowerCase();
+        if (!(key in WALK_KEYS) || event.metaKey || event.ctrlKey || event.altKey) return;
+        if ((event.target as HTMLElement | null)?.closest?.("input, textarea, select, [contenteditable]")) return;
+        event.preventDefault();
+        down.add(key);
+        apply();
+      };
+      const lift = (event: KeyboardEvent) => {
+        if (down.delete(event.key.toLowerCase())) apply();
+      };
+      const clear = () => {
+        down.clear();
+        apply();
+      };
+      addEventListener("keydown", press);
+      addEventListener("keyup", lift);
+      addEventListener("blur", clear);
+      document.addEventListener("visibilitychange", clear);
+      return () => {
+        removeEventListener("keydown", press);
+        removeEventListener("keyup", lift);
+        removeEventListener("blur", clear);
+        document.removeEventListener("visibilitychange", clear);
+        clear();
+      };
+    }, [walk, floor]);
 
     // Drag to turn; a short press without moving is a tap.
     const press = useRef<{ x: number; y: number; moved: boolean; id: number } | null>(null);
@@ -117,7 +166,11 @@ export const Stage = forwardRef<StageHandle, { url: string; upright?: boolean; s
             const p = press.current;
             press.current = null;
             room.current?.hold(false);
-            if (!p || p.moved || !onTap || !room.current) return;
+            if (!p || p.moved || !room.current) return;
+            if (!onTap) {
+              if (walk === true) room.current.walkTo(event.clientX, event.clientY);
+              return;
+            }
             const at = room.current.pick(event.clientX, event.clientY);
             if (at) onTap(at, event.clientX, event.clientY);
           }}

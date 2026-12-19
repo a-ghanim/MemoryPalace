@@ -79,9 +79,9 @@ export const usePalaces = create<State>()(
     }),
     {
       name: "memory-palace:loci",
-      version: 3,
+      version: 4,
       partialize: (state) => ({ palaces: state.palaces }),
-      // Version 2 retired the painted bedroom for the sunny flat; version 3 moved the flat's stops further in.
+      // Version 2 retired the painted bedroom for the sunny flat; version 3 moved the flat's stops further in, and version 4 onto its walkable floor.
       migrate: (saved) => {
         const state = saved as { palaces?: Palace[] };
         return { ...state, palaces: (state.palaces ?? []).map((palace) => restand(offRetiredRooms(palace))) } as State;

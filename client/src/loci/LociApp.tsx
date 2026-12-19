@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { check, isDue, placed, splitPlainly, type Mark, type Memory, type Palace, type Vec } from "./model";
 import { allPlaces, isWorking, placeOf, SAMPLE, shrink, useMadePlaces, type MadePlace } from "./places";
 import { Stage, type Pin, type StageHandle } from "./Stage";
-import { standFor, STARTERS, type Starter } from "./starters";
+import { standIn, STARTERS, type Starter } from "./starters";
 import { useOpenPalace, usePalaces } from "./store";
 import { afterSignIn, forgetPalaces, signOut, startSync, useSyncNote } from "./sync";
 import { canListen, useListen } from "./voice";
@@ -37,6 +37,8 @@ export default function LociApp() {
   const made = useMadePlaces((s) => s.made);
   const place = placeOf(palace?.place ?? SAMPLE.id, made);
   const stage = useRef<StageHandle>(null);
+  // Walked off the stop's view: pressing the current stop then brings you back to it.
+  const [walked, setWalked] = useState(false);
   const [science, setScience] = useState(false);
   const [account, setAccount] = useState(false);
   useEffect(startSync, []);
@@ -95,13 +97,18 @@ export default function LociApp() {
 
   return (
     <div className="loci">
-      <Stage ref={stage} url={place.url} upright={place.upright} sharp={place.sharp} poster={place.poster} pins={pins} start={place.door} onTap={screen === "place" ? (at) => placing.current?.(at) : undefined} />
+      <Stage
+        ref={stage} url={place.url} upright={place.upright} sharp={place.sharp} poster={place.poster} pins={pins} start={place.door}
+        // Recall keeps you at each spot it asks about; in Place a tap pins, so only the keys walk.
+        floor={place.floor} walk={screen === "recall" ? false : screen === "place" ? "keys" : true} onWalked={setWalked}
+        onTap={screen === "place" ? (at) => placing.current?.(at) : undefined}
+      />
       <div className={sheetOpen ? "under is-under" : "under"} {...(sheetOpen ? { inert: "" } : {})}>
       <Bar palace={palace} screen={screen} />
       {screen === "home" && <Home onScience={() => setScience(true)} onAccount={() => setAccount(true)} onPlaces={() => setPlaces(true)} onExamples={() => setExamples(true)} />}
       {screen === "make" && <Make />}
       {screen === "place" && palace && <Place palace={palace} stage={stage} />}
-      {screen === "walk" && palace && <Walk palace={palace} ready={ready} />}
+      {screen === "walk" && palace && <Walk palace={palace} ready={ready} walkable={!!place.floor} onBack={walked ? () => { const m = ready[stop]; if (m?.at && m.from) stage.current?.go(m.from, m.at, false, true); } : undefined} />}
       {screen === "recall" && palace && asking && <Recall key={asking.id + session!.queue.length} palace={palace} memory={asking} />}
       {screen === "done" && palace && session && <Done palace={palace} got={session.got} missed={session.missed} />}
       </div>
@@ -298,7 +305,7 @@ function Place({ palace, stage }: { palace: Palace; stage: React.RefObject<Stage
   placing.current = (at) => {
     if (!next || naming) return;
     const view = stage.current?.view();
-    const from = view ? ([view.from[0], place.door.from[1], view.from[2]] as Vec) : standFor(at, place.door.from, place.reach, place.near);
+    const from = view ? ([view.from[0], place.door.from[1], view.from[2]] as Vec) : standIn(place, at);
     update(palace.id, (p) => ({ ...p, memories: p.memories.map((m) => (m.id === next.id ? { ...m, at, from } : m)) }));
     setNaming({ id: next.id, spot: "" });
   };
@@ -337,6 +344,7 @@ function Place({ palace, stage }: { palace: Palace; stage: React.RefObject<Stage
           <div className="prompt-step">Memory {palace.memories.indexOf(next) + 1} of {palace.memories.length}</div>
           <h1 className="prompt-q">Tap the spot for <em>{next.answer}</em></h1>
           <p className="panel-help">Drag to look around. Go round the room in one direction, so the order stays easy.</p>
+          {placeOf(palace.place).floor && <p className="key-hint">W A S D or ↑ ↓ to walk closer.</p>}
         </div>
       )}
       {naming && (
@@ -375,7 +383,8 @@ function Place({ palace, stage }: { palace: Palace; stage: React.RefObject<Stage
   );
 }
 
-function Walk({ palace, ready }: { palace: Palace; ready: Memory[] }) {
+/** `onBack`, once you have walked off the stop: brings you back to it. */
+function Walk({ palace, ready, walkable, onBack }: { palace: Palace; ready: Memory[]; walkable: boolean; onBack?: () => void }) {
   const stop = usePalaces((s) => s.stop);
   const setStop = usePalaces((s) => s.setStop);
   const startRecall = usePalaces((s) => s.startRecall);
@@ -428,9 +437,10 @@ function Walk({ palace, ready }: { palace: Palace; ready: Memory[] }) {
             <button className="btn is-go" onClick={() => setStop(stop + 1)}>Next stop →</button>
           )}
         </div>
-        <p className="key-hint">Left and right arrow keys move between stops.</p>
+        <p className="key-hint">Left and right arrow keys move between stops.{walkable && " W A S D or ↑ ↓ to walk; click the floor to go there."}</p>
+        {walkable && <p className="touch-hint">Tap the floor to walk there. Drag to look around.</p>}
       </section>
-      <Steps palace={palace} ready={ready} current={stop} onPick={setStop} />
+      <Steps palace={palace} ready={ready} current={stop} onPick={(i) => (i === stop ? onBack?.() : setStop(i))} />
     </>
   );
 }
