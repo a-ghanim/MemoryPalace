@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { isDue, makeId, newReview, placed, schedule, type Mark, type Memory, type Palace } from "./model";
-import { offRetiredRooms, starter, type Starter } from "./starters";
+import { offRetiredRooms, restand, starter, type Starter } from "./starters";
 
 export type Screen = "home" | "make" | "place" | "walk" | "recall" | "done";
 
@@ -79,12 +79,12 @@ export const usePalaces = create<State>()(
     }),
     {
       name: "memory-palace:loci",
-      version: 2,
+      version: 3,
       partialize: (state) => ({ palaces: state.palaces }),
-      // Version 2 retired the painted bedroom for the sunny flat.
+      // Version 2 retired the painted bedroom for the sunny flat; version 3 moved the flat's stops further in.
       migrate: (saved) => {
         const state = saved as { palaces?: Palace[] };
-        return { ...state, palaces: (state.palaces ?? []).map((palace) => offRetiredRooms(palace)) } as State;
+        return { ...state, palaces: (state.palaces ?? []).map((palace) => restand(offRetiredRooms(palace))) } as State;
       },
     },
   ),

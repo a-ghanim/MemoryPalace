@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { useAuth } from "@/lib/hooks/useAuth";
 import { makeId, type Palace } from "./model";
-import { offRetiredRooms } from "./starters";
+import { offRetiredRooms, restand } from "./starters";
 import { usePalaces } from "./store";
 
 /**
@@ -74,7 +74,7 @@ const named = () => Boolean(useAuth.getState().user?.username);
 
 /** Takes the server's copy of a palace when it is newer than the one here. */
 function take(saved: Palace) {
-  const palace = offRetiredRooms(saved); // a moved palace has a newer date, so it is sent back
+  const palace = restand(offRetiredRooms(saved)); // a moved palace has a newer date, so it is sent back
   sent.set(saved.id, saved.updatedAt);
   usePalaces.setState((state) => {
     const here = state.palaces.find((p) => p.id === saved.id);

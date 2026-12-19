@@ -155,3 +155,22 @@ export function offRetiredRooms(palace: Palace, now = Date.now()): Palace {
     }),
   };
 }
+
+/**
+ * Stands the example's stops in the sunny flat where the room now puts them. Palaces saved before
+ * the full build of 19 Dec kept the draft's spots, short of the door. Spots you placed yourself,
+ * and other rooms, are left alone. Returns the same palace when nothing moves.
+ */
+export function restand(palace: Palace): Palace {
+  if (palace.place !== SAMPLE.id) return palace;
+  const known = new Set([...SPOT.values()].map((at) => at.join(",")));
+  let moved = false;
+  const memories = palace.memories.map((memory) => {
+    if (!memory.at || !memory.from || !known.has(memory.at.join(","))) return memory;
+    const from = standFor(memory.at, SAMPLE.door.from, SAMPLE.reach, SAMPLE.near);
+    if (from.every((v, i) => Math.abs(v - memory.from![i]) < 1e-6)) return memory;
+    moved = true;
+    return { ...memory, from };
+  });
+  return moved ? { ...palace, memories } : palace;
+}

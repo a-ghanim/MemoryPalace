@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { check } from "../client/src/loci/model";
-import { standFor, starter, STARTERS } from "../client/src/loci/starters";
+import { restand, standFor, starter, STARTERS } from "../client/src/loci/starters";
 
 // The sunny flat's spots are the ones the first example pins to: the cranial nerves use all twelve.
 const FLAT_SPOTS = new Set(STARTERS[0].rows.map(([spot]) => spot));
@@ -66,5 +66,21 @@ describe("standFor", () => {
     const door: [number, number, number] = [0, 1.35, -1];
     expect(standFor([0, 1.3, -5], door, 3.2, 1.5)[2]).toBeCloseTo(-3.5);
     expect(standFor([0, 1.3, -9], door, 3.2, 1.5)[2]).toBeCloseTo(-4.2);
+  });
+});
+
+describe("restand", () => {
+  it("moves an example's saved stops to where the room puts them now, and leaves your own", () => {
+    const fresh = starter(STARTERS[0], 0);
+    const old = {
+      ...fresh,
+      memories: fresh.memories.map((m, i) =>
+        i === 0 ? { ...m, from: [0, 1.35, -2.6] as [number, number, number] } : i === 1 ? { ...m, at: [9, 9, 9] as [number, number, number], from: [1, 1, 1] as [number, number, number] } : m,
+      ),
+    };
+    const moved = restand(old);
+    expect(moved.memories[0].from).toEqual(fresh.memories[0].from);
+    expect(moved.memories[1].from).toEqual([1, 1, 1]);
+    expect(restand(fresh)).toBe(fresh);
   });
 });
