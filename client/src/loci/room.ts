@@ -5,13 +5,21 @@ import type { Floor } from "./floor";
 
 /** Walking pace, metres a second. */
 const PACE = 1.4;
+/** How far from a tapped thing you stop, in metres: near enough to see it, far enough that it is sharp. */
+const VIEW = 1.5;
+/** Turning by key, radians a second. */
+const SPIN = 1.4;
+/** Which way you face, as a turn about the vertical from facing -Z and a tilt up from level. */
+const heading = (d: THREE.Vector3) => ({ turn: Math.atan2(-d.x, -d.z), tilt: Math.asin(THREE.MathUtils.clamp(d.y, -1, 1)) });
+const facing = (turn: number, tilt: number) => new THREE.Vector3(-Math.sin(turn) * Math.cos(tilt), Math.sin(tilt), -Math.cos(turn) * Math.cos(tilt));
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 
 /**
  * One place you can stand in. You stand at a spot and turn to look; going to the next stop
- * glides you there. In a room with a floor map you can also walk: hold a key, or tap the floor
- * and be walked there round whatever is in the way. Pins live in the page, laid over the room
+ * glides you there. In a room with a floor map you can also walk: hold a key, or tap a spot and
+ * be walked there round whatever is in the way, turning to face it. Pins live in the page, laid over the room
  * where their points fall.
  */
 export class Room {
@@ -37,11 +45,17 @@ export class Room {
   /** 1 when a panel covers the lower part of a tall screen, so the room is framed in the strip above it. */
   panelShift = 0;
   private calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  /** Keys held down, each -1, 0 or 1: ahead and to the right. */
-  private keys = { ahead: 0, right: 0 };
+  /** The room has opened; until then keys and taps do nothing. */
+  private opened = false;
+  /** Keys held down, each -1, 0 or 1: ahead, to the right, and turning left. */
+  private keys = { ahead: 0, right: 0, spin: 0 };
   private pace = new THREE.Vector2();
-  /** A walk to a tapped spot: the corners left to pass, at walking pace. */
-  private stroll: THREE.Vector3[] = [];
+  /**
+   * A walk to a tapped spot: the corners left to pass at walking pace, how far it is in all and
+   * how far gone, and the turn from where you faced to where you will face, made as you go.
+   */
+  private stroll: { path: THREE.Vector3[]; total: number; gone: number; start: number; from: { turn: number; tilt: number }; to: { turn: number; tilt: number } } | null = null;
+  private probe = new THREE.PerspectiveCamera();
   /** Moved off where the last go() put you. */
   private walked = false;
   /** How far off the free floor you may stand: where the last stop put you, shrinking as you leave it. Null until worked out. */
@@ -63,7 +77,8 @@ export class Room {
     // The Spark sample scenes are stored with y pointing down; rooms Atlas builds are already upright.
     if (!upright) this.splat.quaternion.set(1, 0, 0, 0);
     this.scene.add(this.splat);
-    this.ready = this.splat.initialized.then(() => undefined);
+    this.ready = this.splat.initialized.then(() => void (this.opened = true));
+    matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change", (event) => (this.calm = event.matches));
     this.resize();
     new ResizeObserver(() => this.resize()).observe(host);
     this.renderer.setAnimationLoop((time) => this.frame(time));
@@ -91,7 +106,7 @@ export class Room {
   go(from: Vec, to: Vec, jump = false) {
     const [next, aim] = [new THREE.Vector3(...from), new THREE.Vector3(...to)];
     this.yaw = this.pitch = 0;
-    this.stroll = [];
+    this.stroll = null;
     this.pace.set(0, 0);
     this.slack = null;
     this.setWalked(false);
@@ -116,33 +131,76 @@ export class Room {
     return this.floor !== null;
   }
 
-  /** Hold or let go of a walking key: `ahead` and `right` are -1, 0 or 1. */
-  move(ahead: number, right: number) {
-    this.keys = { ahead, right };
-    // A key stops a walk to a tapped spot, and starts from standing: the walk's pace is a speed, not a heading.
-    if ((ahead || right) && this.stroll.length) {
-      this.stroll = [];
+  /** Hold or let go of the walking keys: each -1, 0 or 1. A key ends a glide or a walk where it is. */
+  move(ahead: number, right: number, spin = 0) {
+    this.keys = { ahead, right, spin };
+    if (!ahead && !right && !spin) return;
+    this.flight = null;
+    if (this.stroll) {
+      this.stroll = null;
       this.pace.set(0, 0);
     }
   }
 
+  /** Where you face now, drag included and the card's framing left out. */
+  private aim(): THREE.Vector3 {
+    this.probe.position.copy(this.from);
+    this.probe.lookAt(this.to);
+    this.probe.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), this.yaw);
+    this.probe.rotateX(this.pitch);
+    return this.probe.getWorldDirection(new THREE.Vector3());
+  }
+
   /**
-   * Walk to the floor under a spot on the screen, or to the floor next to the thing there, going
-   * round what is in the way. Returns false when there is nowhere to go (the sky, a wall far off).
+   * Walk to a spot on the screen, round what is in the way, turning to face it. A spot on the floor
+   * takes you there, facing the way you went. A thing takes you to about 1.5 m from it, facing it;
+   * nearer than that, you only turn to it. Returns false when there is nowhere to go (the sky).
    */
   walkTo(x: number, y: number): boolean {
-    if (!this.floor || this.flight) return false;
+    if (!this.floor || !this.opened) return false;
     const hit = this.pick(x, y);
     if (!hit) return false;
-    const corners = this.floor.route({ x: this.from.x, z: this.from.z }, { x: hit[0], z: hit[2] });
-    if (!corners || corners.length < 2) return false;
+    // A tap during a glide between stops ends it where it is.
+    this.flight = null;
+    const here = { x: this.from.x, z: this.from.z };
+    const thing = hit[1] > 0.25;
+    let goal = { x: hit[0], z: hit[2] };
+    if (thing) {
+      const [dx, dz] = [here.x - hit[0], here.z - hit[2]];
+      const far = Math.hypot(dx, dz) || 1;
+      goal = far <= VIEW ? here : { x: hit[0] + (dx / far) * VIEW, z: hit[2] + (dz / far) * VIEW };
+    }
+    const corners = goal === here ? [here] : this.floor.route(here, goal);
+    if (!corners) return false;
     const eye = this.from.y;
     const path = corners.slice(1).map((c) => new THREE.Vector3(c.x, eye, c.z));
+    const end = path.length ? path[path.length - 1] : this.from.clone();
+    const was = heading(this.aim());
+    let will = was;
+    if (thing) {
+      // Face the thing, not tilted further than about 30° up or down.
+      const look = heading(new THREE.Vector3(...hit).sub(end).normalize());
+      will = { turn: look.turn, tilt: THREE.MathUtils.clamp(look.tilt, -0.5, 0.5) };
+    } else if (path.length) {
+      const before = path.length > 1 ? path[path.length - 2] : this.from;
+      const leg = new THREE.Vector3(end.x - before.x, 0, end.z - before.z);
+      if (leg.lengthSq() > 1e-4) will = { turn: heading(leg.normalize()).turn, tilt: was.tilt };
+    }
+    let total = 0;
+    path.forEach((p, i) => (total += Math.hypot(p.x - (i ? path[i - 1] : this.from).x, p.z - (i ? path[i - 1] : this.from).z)));
+    if (total < 0.05 && Math.abs(wrap(will.turn - was.turn)) < 0.05 && Math.abs(will.tilt - was.tilt) < 0.05) return false;
+    // From here on the way you face is carried by `to` alone.
+    this.yaw = this.pitch = 0;
+    this.to.copy(this.from).add(facing(was.turn, was.tilt));
+    this.keys = { ahead: 0, right: 0, spin: 0 };
+    this.pace.set(0, 0);
+    this.setWalked(true);
     if (this.calm) {
-      this.shift(path[path.length - 1].clone().sub(this.from));
+      this.from.copy(end);
+      this.to.copy(end).add(facing(will.turn, will.tilt));
       return true;
     }
-    this.stroll = path;
+    this.stroll = { path, total, gone: 0, start: performance.now(), from: was, to: will };
     return true;
   }
 
@@ -161,21 +219,32 @@ export class Room {
   }
 
   private walk(dt: number) {
-    if (!this.floor || this.flight) return;
-    if (this.stroll.length) {
+    if (!this.floor || this.flight || !this.opened) return;
+    if (this.stroll) {
       // Speed up over about 300 ms, and slow down over the last half metre.
-      const next = this.stroll[0];
-      const gap = Math.hypot(next.x - this.from.x, next.z - this.from.z);
-      let left = gap;
-      for (let i = 1; i < this.stroll.length; i++) left += this.stroll[i].distanceTo(this.stroll[i - 1]);
-      const speed = Math.min(this.pace.length() + (PACE * dt) / 0.3, PACE, Math.max(0.3, (left / 0.5) * PACE));
-      this.pace.set(speed, 0);
-      const go = Math.min(gap, speed * dt);
-      if (gap > 0) this.shift(new THREE.Vector3(((next.x - this.from.x) / gap) * go, 0, ((next.z - this.from.z) / gap) * go));
-      if (gap - go < 1e-3) this.stroll.shift();
-      if (!this.stroll.length) this.pace.set(0, 0);
+      const st = this.stroll;
+      const next = st.path[0];
+      if (next) {
+        const gap = Math.hypot(next.x - this.from.x, next.z - this.from.z);
+        const left = st.total - st.gone;
+        const speed = Math.min(this.pace.length() + (PACE * dt) / 0.3, PACE, Math.max(0.3, (left / 0.5) * PACE));
+        this.pace.set(speed, 0);
+        const go = Math.min(gap, speed * dt);
+        if (gap > 0) this.shift(new THREE.Vector3(((next.x - this.from.x) / gap) * go, 0, ((next.z - this.from.z) / gap) * go));
+        st.gone += go;
+        if (gap - go < 1e-3) st.path.shift();
+      }
+      // Turn as you go: by the distance walked, or over 600 ms when you only turn.
+      const k = st.path.length ? (st.total > 0.05 ? Math.min(1, st.gone / st.total) : 1) : st.total > 0.05 ? 1 : Math.min(1, (performance.now() - st.start) / 600);
+      const e = ease(k);
+      this.to.copy(this.from).add(facing(st.from.turn + wrap(st.to.turn - st.from.turn) * e, st.from.tilt + (st.to.tilt - st.from.tilt) * e));
+      if (k >= 1) {
+        this.stroll = null;
+        this.pace.set(0, 0);
+      }
       return;
     }
+    if (this.keys.spin) this.yaw += this.keys.spin * SPIN * dt;
     // Keys: speed up and slow down over about 150 ms, heading where you look.
     const ahead = new THREE.Vector3();
     this.camera.getWorldDirection(ahead);

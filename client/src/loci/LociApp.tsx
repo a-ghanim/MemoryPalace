@@ -99,8 +99,8 @@ export default function LociApp() {
     <div className="loci">
       <Stage
         ref={stage} url={place.url} upright={place.upright} sharp={place.sharp} poster={place.poster} pins={pins} start={place.door}
-        // Recall keeps you at each spot it asks about; in Place a tap pins, so only the keys walk.
-        floor={place.floor} walk={screen === "recall" ? false : screen === "place" ? "keys" : true} onWalked={setWalked}
+        // You walk in Walk; in Place a tap pins, so only the keys walk. Elsewhere, and under a sheet, the room stays put.
+        floor={place.floor} walk={sheetOpen ? false : screen === "walk" ? true : screen === "place" ? "keys" : false} onWalked={setWalked}
         onTap={screen === "place" ? (at) => placing.current?.(at) : undefined}
       />
       <div className={sheetOpen ? "under is-under" : "under"} {...(sheetOpen ? { inert: "" } : {})}>
@@ -344,7 +344,7 @@ function Place({ palace, stage }: { palace: Palace; stage: React.RefObject<Stage
           <div className="prompt-step">Memory {palace.memories.indexOf(next) + 1} of {palace.memories.length}</div>
           <h1 className="prompt-q">Tap the spot for <em>{next.answer}</em></h1>
           <p className="panel-help">Drag to look around. Go round the room in one direction, so the order stays easy.</p>
-          {placeOf(palace.place).floor && <p className="key-hint">W A S D or ↑ ↓ to walk closer.</p>}
+          {placeOf(palace.place).floor && <p className="key-hint">Up and down arrow keys walk you closer.</p>}
         </div>
       )}
       {naming && (
@@ -392,6 +392,8 @@ function Walk({ palace, ready, walkable, onBack }: { palace: Palace; ready: Memo
   const [editing, setEditing] = useState(false);
   const memory = ready[stop];
   const last = stop === ready.length - 1;
+  // The way back goes once used, so focus moves on to the card's main button.
+  const main = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
@@ -432,27 +434,34 @@ function Walk({ palace, ready, walkable, onBack }: { palace: Palace; ready: Memo
         <div className="panel-actions">
           <button className="btn is-quiet" disabled={stop === 0} onClick={() => setStop(stop - 1)} aria-label="Previous stop">←</button>
           {last ? (
-            <button className="btn is-ask" onClick={() => startRecall(true)}>Now recall it</button>
+            <button ref={main} className="btn is-ask" onClick={() => startRecall(true)}>Now recall it</button>
           ) : (
-            <button className="btn is-go" onClick={() => setStop(stop + 1)}>Next stop →</button>
+            <button ref={main} className="btn is-go" onClick={() => setStop(stop + 1)}>Next stop →</button>
           )}
         </div>
-        <p className="key-hint">Left and right arrow keys move between stops.{walkable && " W A S D or ↑ ↓ to walk; click the floor to go there."}</p>
-        {walkable && <p className="touch-hint">Tap the floor to walk there. Drag to look around.</p>}
+        {onBack ? (
+          <p className="back-hint"><button className="link is-small" onClick={() => { onBack(); main.current?.focus(); }}>Back to the stop</button></p>
+        ) : (
+          <>
+            <p className="key-hint">Left and right arrow keys move between stops.{walkable && <><br />Click a spot to walk there, or use W A S D. Q and E turn.</>}</p>
+            {walkable && <p className="touch-hint">Tap a spot to walk there. Drag to look around.</p>}
+          </>
+        )}
       </section>
-      <Steps palace={palace} ready={ready} current={stop} onPick={(i) => (i === stop ? onBack?.() : setStop(i))} />
+      <Steps palace={palace} ready={ready} current={stop} back={!!onBack} onPick={(i) => (i === stop ? onBack?.() : setStop(i))} />
     </>
   );
 }
 
-function Steps({ palace, ready, current, recalled, onPick }: { palace: Palace; ready: Memory[]; current: number; recalled?: Set<string>; onPick?: (i: number) => void }) {
+/** `back`: you have walked off the current stop, and pressing it takes you back. */
+function Steps({ palace, ready, current, recalled, back, onPick }: { palace: Palace; ready: Memory[]; current: number; recalled?: Set<string>; back?: boolean; onPick?: (i: number) => void }) {
   return (
     <nav className="walk" aria-label="Stops">
       {ready.map((m, i) => {
         const className = `step ${i === current ? "is-here" : recalled?.has(m.id) ? "is-recalled" : ""}`;
         const n = palace.memories.indexOf(m) + 1;
         return onPick ? (
-          <button key={m.id} className={className} title={m.spot} aria-label={`Stop ${n}: ${m.spot}`} aria-current={i === current} onClick={() => onPick(i)}>{n}</button>
+          <button key={m.id} className={className} title={m.spot} aria-label={`${back && i === current ? "Back to stop" : "Stop"} ${n}: ${m.spot}`} aria-current={i === current} onClick={() => onPick(i)}>{n}</button>
         ) : (
           <span key={m.id} className={className} title={m.spot}>{n}</span>
         );

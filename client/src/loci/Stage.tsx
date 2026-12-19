@@ -17,10 +17,15 @@ export interface StageHandle {
 }
 
 /**
- * Keys that walk, as [ahead, right], by where they sit on the keyboard, so W A S D work on an
- * Arabic or any other layout. The left and right arrows are left to step between stops.
+ * Keys that walk, as [ahead, right, turn left], by where they sit on the keyboard, so they work on
+ * an Arabic or any other layout. The left and right arrows are left to step between stops.
+ * Letters act only while the room has focus (it takes it when you press on it), so typing or
+ * speaking a letter elsewhere never walks; the up and down arrows walk wherever focus is.
  */
-const WALK_KEYS: Record<string, [number, number]> = { KeyW: [1, 0], ArrowUp: [1, 0], KeyS: [-1, 0], ArrowDown: [-1, 0], KeyA: [0, -1], KeyD: [0, 1] };
+const WALK_KEYS: Record<string, [number, number, number]> = {
+  ArrowUp: [1, 0, 0], ArrowDown: [-1, 0, 0],
+  KeyW: [1, 0, 0], KeyS: [-1, 0, 0], KeyA: [0, -1, 0], KeyD: [0, 1, 0], KeyQ: [0, 0, 1], KeyE: [0, 0, -1],
+};
 
 /**
  * The room, filling the window, with pins laid over it. Drag to look around. A tap that is not a
@@ -108,14 +113,17 @@ export const Stage = forwardRef<
       if (!walk || !floor) return;
       const down = new Set<string>();
       const apply = () => {
-        let [ahead, right] = [0, 0];
-        for (const key of down) [ahead, right] = [ahead + WALK_KEYS[key][0], right + WALK_KEYS[key][1]];
-        room.current?.move(Math.sign(ahead), Math.sign(right));
+        const sum = [0, 0, 0];
+        for (const key of down) WALK_KEYS[key].forEach((v, i) => (sum[i] += v));
+        room.current?.move(Math.sign(sum[0]), Math.sign(sum[1]), Math.sign(sum[2]));
       };
       const press = (event: KeyboardEvent) => {
         const key = event.code;
-        if (!(key in WALK_KEYS) || event.metaKey || event.ctrlKey || event.altKey) return;
+        // With Cmd down a Mac sends no keyup for the other keys, so a shortcut lets go of them all.
+        if (event.metaKey || event.ctrlKey || event.altKey) return clear();
+        if (!(key in WALK_KEYS)) return;
         if ((event.target as HTMLElement | null)?.closest?.("input, textarea, select, [contenteditable]")) return;
+        if (key.startsWith("Key") && document.activeElement !== host.current) return;
         event.preventDefault();
         down.add(key);
         apply();
@@ -147,7 +155,11 @@ export const Stage = forwardRef<
         <div
           ref={host}
           className="stage-room"
+          {...(walk && floor
+            ? { tabIndex: 0, role: "group", "aria-roledescription": "room", "aria-label": "The room. Arrow keys up and down, or W A S D, walk; Q and E turn." }
+            : {})}
           onPointerDown={(event) => {
+            if (walk && floor) host.current?.focus({ preventScroll: true });
             press.current = { x: event.clientX, y: event.clientY, moved: false, id: event.pointerId };
             (event.target as HTMLElement).setPointerCapture?.(event.pointerId);
             room.current?.hold(true);
