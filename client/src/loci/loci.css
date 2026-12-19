@@ -230,7 +230,9 @@ button.step { cursor: pointer; }
 .touch-hint { display: none; margin: 14px 0 0; font-size: 12.5px; color: var(--muted); }
 @media (hover: none), (pointer: coarse) { .touch-hint { display: block; } }
 /* Once you have walked off the stop, the hint's place holds the way back. */
-.back-hint { margin: 14px 0 0; font-size: 12.5px; color: var(--muted); }
+.back-hint { margin: 8px 0 0; font-size: 12.5px; color: var(--muted); }
+/* Its link is the way back, so it gets a finger-sized target without looking any bigger. */
+.back-hint .link { display: inline-block; padding: 10px 0; }
 .stage-room:focus-visible { outline: 2px solid var(--paper); outline-offset: -4px; }
 @keyframes mic-pulse { 50% { opacity: 0.7; } }
 @media (prefers-reduced-motion: reduce) { .mic.is-on { animation: none; } }

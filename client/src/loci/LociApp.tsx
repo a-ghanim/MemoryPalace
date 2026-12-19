@@ -443,7 +443,7 @@ function Walk({ palace, ready, walkable, onBack }: { palace: Palace; ready: Memo
           <p className="back-hint"><button className="link is-small" onClick={() => { onBack(); main.current?.focus(); }}>Back to the stop</button></p>
         ) : (
           <>
-            <p className="key-hint">Left and right arrow keys move between stops.{walkable && <><br />Click a spot to walk there, or use W A S D. Q and E turn.</>}</p>
+            <p className="key-hint">Left and right arrow keys move between stops.{walkable && <><br />Click a spot to walk there; then W A S D walk and Q E turn.</>}</p>
             {walkable && <p className="touch-hint">Tap a spot to walk there. Drag to look around.</p>}
           </>
         )}
