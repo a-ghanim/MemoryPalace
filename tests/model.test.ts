@@ -54,6 +54,27 @@ describe("check", () => {
   });
 });
 
+describe("check, in Arabic", () => {
+  it("takes the phrase written apart or run together", () => {
+    expect(check("الحمد لله", "الحمد لله")).toBe(true);
+    expect(check("الحمدلله", "الحمد لله")).toBe(true);
+    expect(check("انشاء الله", "إن شاء الله")).toBe(true);
+    expect(check("إنشاء الله", "إن شاء الله")).toBe(true);
+  });
+
+  it("ignores hamza, vowel marks and the two ways of writing a final letter", () => {
+    expect(check("شكرا", "شكراً")).toBe(true);
+    expect(check("ازيك", "إزيك")).toBe(true);
+    expect(check("مع السلامه", "مع السلامة")).toBe(true);
+    expect(check("غالي اوي", "غالي أوي")).toBe(true);
+  });
+
+  it("still tells one phrase from another", () => {
+    expect(check("مع السلامة", "صباح الخير")).toBe(false);
+    expect(check("الله", "إن شاء الله")).toBeNull();
+  });
+});
+
 describe("schedule", () => {
   const fresh = newReview();
 

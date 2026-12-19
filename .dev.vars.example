@@ -10,3 +10,8 @@ AI_API_KEY=
 # this World Labs Atlas key, from https://atlas.worldlabs.ai/developers. Everyone can walk them.
 OWNER_USERNAME=
 WLT_API_KEY=
+
+# A test account for the local site only (npm run dev). It exists only in your local database:
+# sign up with it at http://localhost:5012 to try accounts. Never use it on the live site.
+# TEST_USERNAME=local-tester
+# TEST_PASSWORD=X6uksyOoPDhxkBKg

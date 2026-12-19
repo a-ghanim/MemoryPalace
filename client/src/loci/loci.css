@@ -11,7 +11,8 @@
   --font: "Libre Franklin", ui-sans-serif, system-ui, sans-serif;
 }
 .loci, .loci * { box-sizing: border-box; }
-.loci { position: fixed; inset: 0; overflow: hidden; background: var(--ink); color: var(--paper); font-family: var(--font); -webkit-font-smoothing: antialiased; }
+/* clip, not just hidden: pins of stops off screen sit far outside, and a hidden box can still be scrolled to them by focus. */
+.loci { position: fixed; inset: 0; overflow: hidden; overflow: clip; background: var(--ink); color: var(--paper); font-family: var(--font); -webkit-font-smoothing: antialiased; }
 .loci button { font: inherit; color: inherit; }
 .loci :focus-visible { outline: 3px solid var(--paper); outline-offset: 2px; }
 

@@ -65,9 +65,23 @@ export function schedule(review: Review, mark: Mark, by: number | null, now = Da
 export const isDue = (memory: Memory, now = Date.now()) => memory.review.due <= now;
 export const placed = (palace: Palace) => palace.memories.filter((memory) => memory.at && memory.from);
 
-/** Letters and digits only, lower case, so "III · Oculomotor" and "oculomotor" can be compared. */
+/**
+ * Letters and digits only, lower case, so "III · Oculomotor" and "oculomotor" can be compared.
+ * Arabic letters that are often written one for the other are folded together (ة and ه, ى and ي),
+ * and hamza and vowel marks are dropped, so شكراً and شكرا match.
+ */
 const plain = (text: string) =>
-  text.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  text
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
+    .replace(/\u0640/g, "")
+    .replace(/\u0629/g, "\u0647")
+    .replace(/\u0649/g, "\u064A")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+
+const ARABIC = /[\u0600-\u06FF]/;
 
 function distance(a: string, b: string) {
   const row = Array.from({ length: b.length + 1 }, (_, i) => i);
@@ -99,6 +113,9 @@ export function check(typed: string, answer: string): boolean | null {
   if (!words.length) words.push(...all);
   if (!words.length) return null;
   if (words.every((word) => /^\d+$/.test(word))) return said.replace(/\D/g, "") === words.join("");
+  // Arabic phrases are written run together as often as apart (الحمدلله, انشاء الله), so for them
+  // the whole phrase counts wherever it is said, spaces or not.
+  if (ARABIC.test(answer) && said.replace(/ /g, "").includes(words.join(""))) return true;
   const heard = said.split(" ");
   const key = words.filter((word) => word.length > 2);
   const found = (word: string) =>
