@@ -40,8 +40,8 @@ export const SAMPLE: Place = {
   credit: "Room by World Labs Atlas, from an AI-generated picture",
   poster: "/sample/flat-poster.jpg",
   reach: 1.6,
-  // Turned by hand in the browser on 18 Dec: the near table to the right smears from about 55°.
-  sharp: 0.92,
+  // No sharp cone: the full build of 19 Dec holds together all the way round, up to the ceiling
+  // and down to the floor, so the view turns freely. The draft before it smeared past about 55°.
   upright: true,
 };
 
@@ -96,7 +96,7 @@ const fromMade = (made: MadePlace): Place => ({
   door: made.door ?? { from: [0, 1.6, 0], to: [0, 1.6, -1] },
   credit: made.mine && !made.shared ? "Made from your photo with World Labs Atlas" : "Made from photos with World Labs Atlas",
   reach: 1.2,
-  // A visitor's room is made from one photo, so it is sharp only around it, like the sample.
+  // A visitor's room is a draft from one photo, so it is sharp only around it.
   sharp: made.mine && !made.shared ? 0.92 : undefined,
   upright: true,
   poster: made.poster,
