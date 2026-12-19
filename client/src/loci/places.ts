@@ -25,8 +25,9 @@ export interface Place {
 /**
  * The room to try without making one: a flat in an old European building on a sunny morning.
  * The picture was made with OpenAI's image model to Abdou Ghanim's direction, and World Labs Atlas
- * built the room from that one picture on 18 Dec 2026 (a $0.50 draft): sharp toward the balcony,
- * invented and softer behind you. Atlas's world is Y-up with the floor near 0; the picture was
+ * built the room from that one picture on 18 Dec 2026, then again at full quality from the same views
+ * on 19 Dec (1.4 million of its 2 million splats, to stay under Pages' 25 MB file limit): sharp toward
+ * the balcony, invented and softer behind you. Atlas's world is Y-up with the floor near 0; the picture was
  * taken from the origin, looking along -Z.
  */
 export const SAMPLE: Place = {
