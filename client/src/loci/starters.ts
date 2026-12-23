@@ -1,6 +1,7 @@
 import { makeId, newReview, type Palace, type Vec } from "./model";
 import { SAMPLE, type Place } from "./places";
 import { Floor, type FloorMap } from "./floor";
+import { LANGUAGES } from "./languages";
 
 /** Where to stand to see a spot: up to `reach` toward it from the door, and no nearer to it than `near`. */
 export function standFor(at: Vec, door: Vec, reach: number, near = 1.8): Vec {
@@ -128,6 +129,10 @@ export const STARTERS: Starter[] = [
   { name: "The circle of fifths", about: "Music. The twelve keys, each a fifth above the last.", rows: FIFTHS },
   { name: "Egyptian Arabic for a first week in Cairo", about: "Language. Twelve phrases to get by.", rows: CAIRO },
   { name: "Twelve Muslim thinkers, al-Khwarizmi to Ibn Khaldun", about: "History. In order of birth, 780 to 1332.", rows: THINKERS },
+  ...LANGUAGES.map((lesson): Starter => ({
+    name: lesson.name, about: "Language. Eight phrases to start speaking.",
+    rows: lesson.rows.map(([answer, fact, image], i): Pinned => [NERVES[i][0], answer, fact, image]),
+  })),
 ];
 
 export function starter(which: Starter, now = Date.now()): Palace {

@@ -6,6 +6,7 @@ import { standIn, STARTERS, type Starter } from "./starters";
 import { useOpenPalace, usePalaces } from "./store";
 import { afterSignIn, forgetPalaces, signOut, startSync, useSyncNote } from "./sync";
 import { canListen, useListen } from "./voice";
+import { checkPhrase, lessonFor } from "./languages";
 import { useAuth } from "@/lib/hooks/useAuth";
 import "@fontsource/libre-franklin/400.css";
 import "@fontsource/libre-franklin/500.css";
@@ -384,6 +385,24 @@ function Place({ palace, stage }: { palace: Palace; stage: React.RefObject<Stage
 }
 
 /** `onBack`, once you have walked off the stop: brings you back to it. */
+/** Speak only after a learner asks, using a matching browser voice when available. */
+function HearPhrase({ phrase, locale }: { phrase: string; locale: string }) {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
+  const hear = () => {
+    const speech = window.speechSynthesis;
+    speech.cancel();
+    const utterance = new SpeechSynthesisUtterance(phrase);
+    utterance.lang = locale;
+    utterance.rate = 0.85;
+    const voices = speech.getVoices();
+    const voice = voices.find((v) => v.lang.toLowerCase() === locale.toLowerCase())
+      ?? voices.find((v) => v.lang.split("-")[0] === locale.split("-")[0]);
+    if (voice) utterance.voice = voice;
+    speech.speak(utterance);
+  };
+  return <button type="button" className="btn is-quiet" onClick={hear} aria-label="Hear the phrase">Listen</button>;
+}
+
 function Walk({ palace, ready, walkable, onBack }: { palace: Palace; ready: Memory[]; walkable: boolean; onBack?: () => void }) {
   const stop = usePalaces((s) => s.stop);
   const setStop = usePalaces((s) => s.setStop);
@@ -391,6 +410,7 @@ function Walk({ palace, ready, walkable, onBack }: { palace: Palace; ready: Memo
   const update = usePalaces((s) => s.update);
   const [editing, setEditing] = useState(false);
   const memory = ready[stop];
+  const lesson = lessonFor(palace.name);
   const last = stop === ready.length - 1;
   // The way back goes once used, so focus moves on to the card's main button.
   const main = useRef<HTMLButtonElement>(null);
@@ -426,7 +446,8 @@ function Walk({ palace, ready, walkable, onBack }: { palace: Palace; ready: Memo
           </div>
         ) : (
           <>
-            <h1 className="walk-answer">{memory.answer}</h1>
+            <h1 className="walk-answer" dir="auto">{memory.answer}</h1>
+            {lesson && <HearPhrase phrase={memory.answer} locale={lesson.locale} />}
             {memory.fact && <p className="walk-fact">{memory.fact}</p>}
             {memory.image && <p className="walk-image">{memory.image}</p>}
           </>
@@ -479,9 +500,10 @@ function Recall({ palace, memory }: { palace: Palace; memory: Memory }) {
   // Where the note opens with the phrase in Arabic script (the Cairo example), listen for Arabic and
   // match what is said against that script too, because the spoken answer comes back written in it.
   const arabic = memory.fact.split(" · ")[0].match(/^[\u0600-\u06FF][\u0600-\u06FF\s]*$/)?.[0] ?? "";
-  const lang = arabic ? "ar-EG" : "";
+  const lesson = lessonFor(palace.name);
+  const lang = lesson?.locale ?? (arabic ? "ar-EG" : "");
   const voice = useListen(lang, setTyped);
-  const verdict = shown ? (arabic && check(typed, arabic) ? true : check(typed, memory.answer)) : null;
+  const verdict = shown ? (lesson ? checkPhrase(typed, memory.answer, lesson.locale) : arabic && check(typed, arabic) ? true : check(typed, memory.answer)) : null;
   const recalled = new Set(ready.filter((m) => !session.queue.includes(m.id)).map((m) => m.id));
   const choose = (m: Mark) => mark(memory.id, m);
 
@@ -510,7 +532,8 @@ function Recall({ palace, memory }: { palace: Palace; memory: Memory }) {
     <>
       <section className="panel ask">
         <div className="ask-where">{recalled.size} of {ready.length} recalled · {memory.spot}</div>
-        <h1 className="ask-q">What is at {memory.spot}?</h1>
+        <h1 className="ask-q">{lesson ? memory.fact : `What is at ${memory.spot}?`}</h1>
+        {lesson && <p className="panel-help">Say it in {lesson.name.split(" · ")[0]}.</p>}
         <form onSubmit={(e) => { e.preventDefault(); voice.stop(); setShown(true); }}>
           <div className="ask-field">
             <input ref={input} className="ask-typed" value={typed} onChange={(e) => setTyped(e.target.value)} readOnly={shown} placeholder={canListen() ? "Say it, or type it" : "Type it, or say it aloud"} aria-label="Your answer" dir="auto" />
@@ -539,7 +562,8 @@ function Recall({ palace, memory }: { palace: Palace; memory: Memory }) {
         {shown && (
           <div className="ask-reveal">
             {verdict !== null && <div className={`verdict ${verdict ? "is-yes" : "is-no"}`}>{verdict ? "That matches." : typed ? "That doesn't match." : ""}</div>}
-            <div className="ask-answer">{memory.answer}</div>
+            <div className="ask-answer" dir="auto">{memory.answer}</div>
+            {lesson && <HearPhrase phrase={memory.answer} locale={lesson.locale} />}
             {memory.fact && <div className="ask-fact">{memory.fact}</div>}
             {memory.image && <div className="ask-image">{memory.image}</div>}
             <div className="marks" role="group" aria-label="How did it go? Keys 1 to 4">
