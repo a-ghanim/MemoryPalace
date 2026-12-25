@@ -5,11 +5,11 @@
   "type": "module",
   "license": "MIT",
   "scripts": {
-    "dev": "concurrently -k -n api,web \"wrangler dev --port 8788\" \"vite --port 5012\"",
-    "build": "vite build",
+    "dev": "cf dev",
+    "build": "cf build",
     "check": "tsc && tsc -p server",
     "db:generate": "drizzle-kit generate",
-    "deploy": "npm run build && wrangler deploy && CLOUDFLARE_ACCOUNT_ID=4dc5a165a1b4a545c3c4dc78b682adbb wrangler pages deploy --cwd pages --branch main",
+    "deploy": "cf deploy",
     "test": "vitest run"
   },
   "dependencies": {
@@ -26,24 +26,24 @@
     "zustand": "^5.0.3"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.2.3",
     "@cloudflare/workers-types": "^5.20261214.1",
     "@types/express": "^5.0.0",
     "@types/express-session": "^1.18.0",
-    "@types/node": "20.16.11",
+    "@types/node": "^20.19.0",
     "@types/react": "^18.3.11",
     "@types/react-dom": "^18.3.1",
     "@types/three": "^0.181.0",
-    "@vitejs/plugin-react": "^4.3.2",
+    "@vitejs/plugin-react": "^5.0.4",
     "autoprefixer": "^10.4.20",
-    "concurrently": "^9.2.1",
+    "cf": "^1.4.0",
     "drizzle-kit": "^0.31.4",
     "playwright-core": "^1.66.0",
     "postcss": "^8.4.47",
     "tailwindcss": "^3.4.14",
     "typescript": "5.6.3",
-    "vite": "^5.4.19",
-    "vitest": "^3.2.7",
-    "wrangler": "4.172.1"
+    "vite": "^7.1.9",
+    "vitest": "^3.2.7"
   },
   "private": true
 }

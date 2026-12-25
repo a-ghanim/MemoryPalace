@@ -22,7 +22,7 @@ Visitors can make one private room a day from their own photo. Only they can wal
 
 ## Run it locally
 
-Needs Node.js 20 or later.
+Needs Node.js 22 or later.
 
 ```bash
 npm install
@@ -30,7 +30,7 @@ cp .dev.vars.example .dev.vars   # then fill it in. Each setting is explained th
 npm run dev
 ```
 
-The site opens at http://localhost:5012 and the API at http://localhost:8788.
+The site and its API open at http://localhost:5012.
 
 | Setting | Needed for |
 |---|---|
@@ -42,7 +42,7 @@ Other scripts:
 
 - `npm run check` type-checks the client and the server.
 - `npm test` runs the tests in `tests/` with Vitest.
-- `npm run build` builds the site into `dist/public`.
+- `npm run build` builds the site and the Worker into `.cloudflare/output`.
 
 ## Deploy
 
@@ -50,17 +50,25 @@ Other scripts:
 npm run deploy
 ```
 
-This builds the site, deploys the API worker with Wrangler, then uploads the site to Cloudflare Pages. You need to be signed in to Wrangler, and the secrets from `.dev.vars` set on the worker.
+This builds the site and the Worker and deploys them with [`cf`](https://developers.cloudflare.com/cf/), Cloudflare's command line. The Worker and everything bound to it are described in [`cloudflare.config.ts`](cloudflare.config.ts). You need to be signed in (`npx cf auth login`), and the secrets from `.dev.vars` set on the Worker, each with `npx cf workers secrets update <NAME> --worker memory-palace-api`.
+
+### The public address
+
+`the-memory-palace.pages.dev` belongs to a Pages project that only forwards to the Worker (`pages/_worker.js`, through the service binding `API`). It doesn't change when Memory Palace does. To put it up again:
+
+```bash
+npx cf pages deployments create the-memory-palace --branch main --manifest '{}' --worker-js pages/_worker.js
+```
 
 ## How it is built
 
 - Client: React 18, TypeScript, Vite, Zustand and Three.js. Rooms are drawn with Spark.
-- Server: an Express app inside one Cloudflare Durable Object, with its own SQLite database (Drizzle). Cloudflare Pages serves the site and passes `/api` to it (`pages/`).
+- Server: an Express app inside one Cloudflare Durable Object, with its own SQLite database (Drizzle). One Cloudflare Worker serves the site and, for `/api`, the Durable Object. The browser reaches it through a Cloudflare Pages project that only forwards (`pages/`).
 
 ```
 client/src/loci/      the app: rooms (room.ts, Stage.tsx), palaces and recall (store.ts, model.ts),
                       the examples (starters.ts), rooms from photos (places.ts), sync to the server
-client/public/sample/ the sunny flat
+client/public/        files served as they are: the icons, the sunny flat (sample/)
 server/               the Durable Object (worker.ts), the Express app (app.ts), sign-in, limits,
                       palaces (loci.ts), rooms from photos (places.ts), the Claude calls (ai.ts)
 shared/schema.ts      the database tables and the shapes client and server agree on
