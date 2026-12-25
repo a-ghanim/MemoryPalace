@@ -242,6 +242,6 @@ button.step { cursor: pointer; }
 .account-actions { display: grid; gap: 8px; margin-top: 16px; }
 .home-foot.is-note { margin-top: 6px; color: var(--ask); }
 /* The credit's name is an anchor, so it is given what `.loci button` gives every other .link: the line's own colour and weight. */
-.home-foot.is-credit { margin-top: 6px; }
+.home-foot.is-credit { margin-top: 10px; }
 .home-foot.is-credit .link { font: inherit; color: inherit; }
 .panel-help .link { font-size: inherit; }
