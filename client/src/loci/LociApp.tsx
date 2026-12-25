@@ -217,6 +217,7 @@ function Home({ onScience, onAccount, onPlaces, onExamples }: { onScience: () =>
         )}
       </p>
       {(away || note) && <p className="home-foot is-note" role="alert">{away || note}</p>}
+      <p className="home-foot is-credit">Made by <a className="link" href="https://abdou-ghanim.pages.dev">Abdou Ghanim</a></p>
     </section>
   );
 }
