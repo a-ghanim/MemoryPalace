@@ -214,7 +214,7 @@ function Home({ onScience, onPrivacy, onAccount, onPlaces, onExamples }: { onSci
         {user?.username ? (
           <>Saved to <strong>{user.username}</strong>. <button className="link" onClick={() => openAccount("manage")}>Account</button><span aria-hidden="true"> · </span><button className="link" onClick={() => void leave()}>Sign out</button></>
         ) : palaces.length > 0 ? (
-          <>{user ? "Saved in this browser, with a copy on our server." : "Saved in this browser."} <button className="link" onClick={() => openAccount("join")}>Keep them on every device</button><span aria-hidden="true"> · </span><button className="link" onClick={() => openAccount("signin")}>Sign in</button></>
+          <>{user ? "Saved here and on our server." : "Saved in this browser."} <button className="link" onClick={() => openAccount("join")}>Keep them on every device</button><span aria-hidden="true"> · </span><button className="link" onClick={() => openAccount("signin")}>Sign in</button></>
         ) : (
           <>Have an account? <button className="link" onClick={() => openAccount("signin")}>Sign in</button></>
         )}
