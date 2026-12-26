@@ -10,7 +10,8 @@ dist/
 .env.*
 .dev.vars
 
-# Local Cloudflare state
+# Local Cloudflare state and build output (.wrangler/ is what the old setup left behind)
+.cloudflare/
 .wrangler/
 
 # OS and editor files
