@@ -6,6 +6,7 @@ import { addressKey } from "./address";
 import { createApp } from "./app";
 import { openDatabase } from "./db";
 import { deleteStaleGuests } from "./auth";
+import { forgetOldCounts } from "./limits";
 
 // The runtime can drop an idle object and build a new one in the same process. The port
 // belongs to the process, so it is bound once here and each new object swaps in its app.
@@ -40,6 +41,7 @@ export class Server extends DurableObject<Env> {
 
   async alarm() {
     deleteStaleGuests();
+    forgetOldCounts();
     await this.ctx.storage.setAlarm(Date.now() + DAY);
   }
 }

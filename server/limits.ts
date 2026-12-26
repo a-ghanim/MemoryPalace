@@ -76,7 +76,25 @@ export function slowDown(req: Request) {
   if (times.length >= PER_MINUTE) throw new LimitReached("That's a lot of changes at once. Wait a minute and try again.");
   times.push(now);
   recent.set(visitor, times);
-  if (recent.size > 5_000) for (const [key, list] of recent) if (list.every((t) => now - t >= 60_000)) recent.delete(key);
+  if (recent.size > 5_000) forgetOldBursts(now);
+}
+
+/** Drops the visitors who have changed nothing in the last minute. */
+function forgetOldBursts(now: number) {
+  for (const [key, list] of recent) if (list.every((t) => now - t >= 60_000)) recent.delete(key);
+}
+
+const today = () => new Date().toISOString().slice(0, 10);
+
+const deleteCountsBefore = (day: string) => db.delete(usage).where(sql`${usage.day} < ${day}`).run();
+
+/**
+ * Deletes what was counted on earlier days. The daily alarm (server/worker.ts) calls this, so the counts go
+ * within two days even if nobody comes back. The Privacy sheet says so: change them together.
+ */
+export function forgetOldCounts() {
+  deleteCountsBefore(today());
+  forgetOldBursts(Date.now());
 }
 
 function countFor(day: string, scope: string): number {
@@ -85,7 +103,7 @@ function countFor(day: string, scope: string): number {
 }
 
 function scopes(req: Request, kind: Allowance) {
-  const day = new Date().toISOString().slice(0, 10);
+  const day = today();
   return { day, visitor: `${kind}:${visitorOf(req)}`, everyone: `${kind}:*` };
 }
 
@@ -112,7 +130,7 @@ export function spend(req: Request, kind: Allowance) {
   const { day, visitor, everyone } = scopes(req, kind);
   peek(req, kind);
 
-  db.delete(usage).where(sql`${usage.day} < ${day}`).run();
+  deleteCountsBefore(day);
   for (const scope of [visitor, everyone]) {
     db.insert(usage)
       .values({ day, scope, count: 1 })
