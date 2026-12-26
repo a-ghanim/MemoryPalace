@@ -248,3 +248,6 @@ button.step { cursor: pointer; }
 /* A text link under the pointer: the line under it thickens, and a muted one takes the paper colour. Kept
    after the credit's rule above, which it has to win over. */
 .loci .link:hover { color: var(--paper); text-decoration-thickness: 2px; }
+/* A link sits a word space (under 3 px at the small sizes) from the word before it, so its focus ring is
+   thinner and closer than a button's: 3 px out in all, where the ring above reaches 5. */
+.loci .link:focus-visible { outline-width: 2px; outline-offset: 1px; }
