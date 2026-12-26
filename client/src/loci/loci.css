@@ -121,7 +121,7 @@
 .step.is-recalled { background: var(--got); color: var(--ink); }
 .step.is-here { background: var(--paper); color: var(--ink); }
 
-/* Why this works */
+/* The sheets, first made for Why this works */
 .sheet { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; background: rgb(10 9 12 / 0.6); }
 .sheet-body { width: min(620px, 100%); max-height: calc(100vh - 40px); max-height: calc(100dvh - 40px); overflow: auto; padding: 26px 28px; border-radius: 18px; background: var(--ink); font-size: 15.5px; line-height: 1.5; }
 .sheet-body h1 { margin: 0 0 10px; font-size: 25px; letter-spacing: -0.02em; line-height: 1.15; }
@@ -251,5 +251,5 @@ button.step { cursor: pointer; }
    after the credit's rule above, which it has to win over. */
 .loci .link:hover { color: var(--paper); text-decoration-thickness: 2px; }
 /* A link sits a word space (under 3 px at the small sizes) from the word before it, so its focus ring is
-   thinner and closer than a button's: 3 px out in all, where the ring above reaches 5. */
-.loci .link:focus-visible { outline-width: 2px; outline-offset: 1px; }
+   thinner and closer than a button's: 2 px out in all, where the ring above reaches 5. */
+.loci .link:focus-visible { outline-width: 2px; outline-offset: 0; }

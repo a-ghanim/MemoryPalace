@@ -1200,7 +1200,7 @@ function Privacy({ onClose }: { onClose: () => void }) {
     <Reading id="privacy-title" title="Privacy" onClose={onClose}>
       <ul>
         <li><strong>In this browser.</strong> Your palaces and review dates are kept here. So is your account name, once you sign in.</li>
-        <li><strong>Without an account.</strong> A copy of your palaces also goes to our server, with no name on it. We delete it, and any room you made, about 30 days after your first save, even if you keep visiting. Your palaces stay in this browser.</li>
+        <li><strong>Without an account.</strong> Your palaces are also copied to our server, with no name on them. A room you make is kept there too, with a small copy of its photo. We delete all of it about 30 days after your first save, even if you keep visiting. Your palaces stay in this browser.</li>
         <li><strong>With an account.</strong> We keep the name you picked, your password in scrambled form, your palaces and review dates, and your rooms with a small copy of each photo.</li>
         <li><strong>Sent to Claude.</strong> Anthropic's Claude gets your notes to split them into memories, your memories to write pictures for them, and a room photo to check it.</li>
         <li><strong>Sent to World Labs.</strong> A photo that passes the check goes to World Labs, which builds the room. World Labs keeps it, even after it is deleted here.</li>
