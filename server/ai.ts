@@ -36,6 +36,11 @@ interface GenerateOptions {
   image?: string;
 }
 
+/** One line in the log for each call to Claude: the model that answered and the tokens spent. No words, nobody named. */
+function logUsage({ model, usage }: { model: string; usage: { input_tokens: number; output_tokens: number } }) {
+  console.log(`Claude call: model=${model} input_tokens=${usage.input_tokens} output_tokens=${usage.output_tokens}`);
+}
+
 export async function generateText({ system, prompt, care = "quick", maxTokens = 8_000, used, image }: GenerateOptions): Promise<string> {
   if (!aiConfigured()) throw new Error("AI service not configured");
   client ??= new Anthropic({ apiKey: process.env.AI_API_KEY });
@@ -72,6 +77,7 @@ export async function generateText({ system, prompt, care = "quick", maxTokens =
     if (error instanceof Anthropic.APIError) throw new Error("The AI is unavailable right now. Try again later.");
     throw error;
   }
+  logUsage(message);
   if (used) {
     used.tokensIn += message.usage.input_tokens;
     used.tokensOut += message.usage.output_tokens;
