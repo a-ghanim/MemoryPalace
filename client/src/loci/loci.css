@@ -245,3 +245,6 @@ button.step { cursor: pointer; }
 .home-foot.is-credit { margin-top: 10px; }
 .home-foot.is-credit .link { font: inherit; color: inherit; }
 .panel-help .link { font-size: inherit; }
+/* A text link under the pointer: the line under it thickens, and a muted one takes the paper colour. Kept
+   after the credit's rule above, which it has to win over. */
+.loci .link:hover { color: var(--paper); text-decoration-thickness: 2px; }
