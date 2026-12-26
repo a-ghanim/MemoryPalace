@@ -36,9 +36,14 @@ interface GenerateOptions {
   image?: string;
 }
 
-/** One line in the log for each call to Claude: the model that answered and the tokens spent. No words, nobody named. */
-function logUsage({ model, usage }: { model: string; usage: { input_tokens: number; output_tokens: number } }) {
-  console.log(`Claude call: model=${model} input_tokens=${usage.input_tokens} output_tokens=${usage.output_tokens}`);
+/**
+ * One line in the log for each model run: the model and the tokens it spent. No words, nobody named. When a declined
+ * request is run again on another model, the API's top counts are only the second one's, so each run has its own line.
+ */
+function logUsage({ model, usage }: Pick<Anthropic.Beta.BetaMessage, "model" | "usage">) {
+  for (const run of usage.iterations?.length ? usage.iterations : [{ ...usage, model }]) {
+    console.log(`Claude call: model=${("model" in run && run.model) || model} input_tokens=${run.input_tokens} output_tokens=${run.output_tokens}`);
+  }
 }
 
 export async function generateText({ system, prompt, care = "quick", maxTokens = 8_000, used, image }: GenerateOptions): Promise<string> {
