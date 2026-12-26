@@ -1202,18 +1202,20 @@ const MAIL = "orchard-reader-support@googlegroups.com";
 function Privacy({ opener, onClose }: { opener: HTMLElement; onClose: () => void }) {
   return (
     <Reading id="privacy-title" title="Privacy" opener={opener} onClose={onClose}>
+      <p>No advertising and no tracking. Your notes go to Claude, and a photo you make a room from goes to World Labs, which keeps it.</p>
       <ul className="is-plain">
         <li><strong>In this browser.</strong> Your palaces and review dates are kept here. So is your account name, once you sign in.</li>
-        <li><strong>Without an account.</strong> Your palaces are also copied to our server, with no name on them. A room you make is kept there too, with a small copy of its photo. We delete all of it about 30 days after your first save, even if you keep visiting. Your palaces stay in this browser.</li>
+        <li><strong>Without an account.</strong> Your palaces are also copied to our server, with no name on them. A room you make is kept there too, with a small copy of its photo. We delete all of it about 30 days after your first palace or room reaches us, even if you keep visiting. Your palaces stay in this browser. If you add, change or recall one after that, it is copied to us again and the 30 days start over.</li>
         <li><strong>With an account.</strong> We keep the name you picked, your password in scrambled form, your palaces and review dates, and your rooms with a small copy of each photo.</li>
         <li><strong>Sent to Claude.</strong> Anthropic's Claude gets your notes to split them into memories, your memories to write pictures for them, and a room photo to check it.</li>
         <li><strong>Sent to World Labs.</strong> A photo that passes the check goes to World Labs, which builds the room. World Labs keeps it, even after it is deleted here.</li>
         <li><strong>Voice.</strong> The microphone and Listen use your browser's speech tools. Some browsers send the sound or the words to their maker. We never get a recording.</li>
         <li><strong>Cookie.</strong> One cookie remembers this browser for 30 days, whether or not you have an account.</li>
         <li><strong>Limits and logs.</strong> To stop abuse, we count what each network address does in a day (for an IPv6 address, by its first half), and delete the counts within two days. Cloudflare hosts the site. It keeps request logs with network addresses for about a week, and deleted data can be recovered there for up to 30 days. The person who runs Memory Palace can see how many requests came from each network address, with its city and internet provider, and keeps those counts for 90 days.</li>
-        <li><strong>Deleting.</strong> Open Account, then Delete my account. That removes your account, palaces and rooms from our server and this browser. Without an account, deleting a palace removes our copy of it.</li>
+        <li><strong>Deleting.</strong> Open Account, then Delete my account. That removes your account, palaces and rooms from our server and this browser. Without an account, deleting a palace removes our copy of it. A room can't be deleted on its own here. Without an account, it is deleted within about 30 days. To have one removed sooner, write to the address below.</li>
       </ul>
-      <p>Memory Palace is made by Abdou Ghanim. Questions about your data: <a className="link" href={`mailto:${MAIL}`}>{MAIL.split("@")[0]}@<wbr />{MAIL.split("@")[1]}</a></p>
+      <p>Memory Palace is made by Abdou Ghanim. Questions about your data go to the inbox he also uses for Orchard, his reading app: <a className="link" href={`mailto:${MAIL}`}>{MAIL.split("@")[0]}@<wbr />{MAIL.split("@")[1]}</a></p>
+      <p className="panel-help is-small">Last updated 26 December 2026</p>
     </Reading>
   );
 }
