@@ -41,6 +41,7 @@ export default function LociApp() {
   // Walked off the stop's view: pressing the current stop then brings you back to it.
   const [walked, setWalked] = useState(false);
   const [science, setScience] = useState(false);
+  const [privacy, setPrivacy] = useState(false);
   const [account, setAccount] = useState(false);
   useEffect(startSync, []);
   const userId = useAuth((s) => s.user?.id);
@@ -61,7 +62,7 @@ export default function LociApp() {
   const [places, setPlaces] = useState(false);
   // While a sheet is open, what is under it is hidden and cannot be reached.
   const [examples, setExamples] = useState(false);
-  const sheetOpen = science || account || places || examples;
+  const sheetOpen = science || privacy || account || places || examples;
 
   const ready = palace ? placed(palace) : [];
   const asking = screen === "recall" && palace && session ? palace.memories.find((m) => m.id === session.queue[0]) ?? null : null;
@@ -106,7 +107,7 @@ export default function LociApp() {
       />
       <div className={sheetOpen ? "under is-under" : "under"} {...(sheetOpen ? { inert: "" } : {})}>
       <Bar palace={palace} screen={screen} />
-      {screen === "home" && <Home onScience={() => setScience(true)} onAccount={() => setAccount(true)} onPlaces={() => setPlaces(true)} onExamples={() => setExamples(true)} />}
+      {screen === "home" && <Home onScience={() => setScience(true)} onPrivacy={() => setPrivacy(true)} onAccount={() => setAccount(true)} onPlaces={() => setPlaces(true)} onExamples={() => setExamples(true)} />}
       {screen === "make" && <Make />}
       {screen === "place" && palace && <Place palace={palace} stage={stage} />}
       {screen === "walk" && palace && <Walk palace={palace} ready={ready} walkable={!!place.floor} onBack={walked ? () => { const m = ready[stop]; if (m?.at && m.from) stage.current?.go(m.from, m.at, false, true); } : undefined} />}
@@ -114,6 +115,7 @@ export default function LociApp() {
       {screen === "done" && palace && session && <Done palace={palace} got={session.got} missed={session.missed} />}
       </div>
       {science && <Science onClose={() => setScience(false)} />}
+      {privacy && <Privacy onClose={() => setPrivacy(false)} />}
       {account && <Account onClose={() => setAccount(false)} />}
       {places && <Places onClose={() => setPlaces(false)} />}
       {examples && <Examples onClose={() => setExamples(false)} />}
@@ -140,7 +142,7 @@ function Bar({ palace, screen }: { palace: Palace | null; screen: string }) {
   );
 }
 
-function Home({ onScience, onAccount, onPlaces, onExamples }: { onScience: () => void; onAccount: () => void; onPlaces: () => void; onExamples: () => void }) {
+function Home({ onScience, onPrivacy, onAccount, onPlaces, onExamples }: { onScience: () => void; onPrivacy: () => void; onAccount: () => void; onPlaces: () => void; onExamples: () => void }) {
   const role = useMadePlaces((s) => s.role);
   const mineMade = useMadePlaces((s) => s.made).filter((m) => m.mine);
   const madeToday = useMadePlaces((s) => s.limitWho) === "you";
@@ -217,7 +219,7 @@ function Home({ onScience, onAccount, onPlaces, onExamples }: { onScience: () =>
         )}
       </p>
       {(away || note) && <p className="home-foot is-note" role="alert">{away || note}</p>}
-      <p className="home-foot is-credit">Made by <a className="link" href="https://abdou-ghanim.pages.dev">Abdou Ghanim</a></p>
+      <p className="home-foot is-credit">Made by <a className="link" href="https://abdou-ghanim.pages.dev">Abdou Ghanim</a><span aria-hidden="true"> · </span><button className="link" onClick={onPrivacy}>Privacy</button></p>
     </section>
   );
 }
@@ -1148,22 +1150,66 @@ function Examples({ onClose }: { onClose: () => void }) {
   );
 }
 
-function Science({ onClose }: { onClose: () => void }) {
+/** A sheet of reading. Close, Escape and the backdrop shut it; focus goes in, and back to what opened it. */
+function Reading({ id, title, onClose, children }: { id: string; title: string; onClose: () => void; children: React.ReactNode }) {
+  const body = useRef<HTMLElement>(null);
+  const opener = useRef<Element | null>(document.activeElement);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && onClose();
+    addEventListener("keydown", key);
+    body.current?.focus({ preventScroll: true });
+    return () => {
+      removeEventListener("keydown", key);
+      const was = opener.current;
+      if (was instanceof HTMLElement && was.isConnected) was.focus({ preventScroll: true });
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   return (
-    <div className="sheet" role="dialog" aria-modal="true" aria-labelledby="science-title" onClick={onClose}>
-      <article className="sheet-body" onClick={(e) => e.stopPropagation()}>
-        <h1 id="science-title">Why this works, and where it doesn't</h1>
-        <p>The method of loci pins things to places you walk in order. People trained in it recall more, and recall it in order.</p>
-        <ul>
-          <li>Across 13 trials the method helped, with a medium effect, though most trials had a high risk of bias. <a href="https://doi.org/10.1177/1747021821993457" target="_blank" rel="noreferrer">Twomey &amp; Kroneisen, 2021</a></li>
-          <li>A virtual place studied briefly worked as well as a familiar real one. <a href="https://doi.org/10.1016/j.actpsy.2012.09.002" target="_blank" rel="noreferrer">Legge et al., 2012</a></li>
-          <li>After six weeks of practice, beginners' brain connections shifted toward memory champions', and the closer they came, the better they remembered up to four months later. <a href="https://doi.org/10.1016/j.neuron.2017.02.003" target="_blank" rel="noreferrer">Dresler et al., 2017</a></li>
-          <li>Recalling beats rereading after a delay; that is why the pins go blank. <a href="https://doi.org/10.1111/j.1467-9280.2006.01693.x" target="_blank" rel="noreferrer">Roediger &amp; Karpicke, 2006</a></li>
-          <li>Spaced sessions beat one long one (<a href="https://doi.org/10.1037/0033-2909.132.3.354" target="_blank" rel="noreferrer">Cepeda et al., 2006</a>), and the best gap grows with how long you need to remember (<a href="https://doi.org/10.1111/j.1467-9280.2008.02209.x" target="_blank" rel="noreferrer">Cepeda et al., 2008</a>).</li>
-        </ul>
-        <p><strong>Where it doesn't:</strong> it helps you recall facts and their order. It does not replace understanding them. A review of study methods rated imagery for long texts low and self-testing and spacing high (<a href="https://doi.org/10.1177/1529100612453266" target="_blank" rel="noreferrer">Dunlosky et al., 2013</a>), so recall and spacing do the work here and the place holds it together. This app has not been tested in a study of its own.</p>
+    <div className="sheet" role="dialog" aria-modal="true" aria-labelledby={id} onClick={onClose}>
+      <article ref={body} tabIndex={-1} className="sheet-body" onClick={(e) => e.stopPropagation()}>
+        <h1 id={id}>{title}</h1>
+        {children}
         <button className="btn is-go" onClick={onClose}>Close</button>
       </article>
     </div>
+  );
+}
+
+function Science({ onClose }: { onClose: () => void }) {
+  return (
+    <Reading id="science-title" title="Why this works, and where it doesn't" onClose={onClose}>
+      <p>The method of loci pins things to places you walk in order. People trained in it recall more, and recall it in order.</p>
+      <ul>
+        <li>Across 13 trials the method helped, with a medium effect, though most trials had a high risk of bias. <a href="https://doi.org/10.1177/1747021821993457" target="_blank" rel="noreferrer">Twomey &amp; Kroneisen, 2021</a></li>
+        <li>A virtual place studied briefly worked as well as a familiar real one. <a href="https://doi.org/10.1016/j.actpsy.2012.09.002" target="_blank" rel="noreferrer">Legge et al., 2012</a></li>
+        <li>After six weeks of practice, beginners' brain connections shifted toward memory champions', and the closer they came, the better they remembered up to four months later. <a href="https://doi.org/10.1016/j.neuron.2017.02.003" target="_blank" rel="noreferrer">Dresler et al., 2017</a></li>
+        <li>Recalling beats rereading after a delay; that is why the pins go blank. <a href="https://doi.org/10.1111/j.1467-9280.2006.01693.x" target="_blank" rel="noreferrer">Roediger &amp; Karpicke, 2006</a></li>
+        <li>Spaced sessions beat one long one (<a href="https://doi.org/10.1037/0033-2909.132.3.354" target="_blank" rel="noreferrer">Cepeda et al., 2006</a>), and the best gap grows with how long you need to remember (<a href="https://doi.org/10.1111/j.1467-9280.2008.02209.x" target="_blank" rel="noreferrer">Cepeda et al., 2008</a>).</li>
+      </ul>
+      <p><strong>Where it doesn't:</strong> it helps you recall facts and their order. It does not replace understanding them. A review of study methods rated imagery for long texts low and self-testing and spacing high (<a href="https://doi.org/10.1177/1529100612453266" target="_blank" rel="noreferrer">Dunlosky et al., 2013</a>), so recall and spacing do the work here and the place holds it together. This app has not been tested in a study of its own.</p>
+    </Reading>
+  );
+}
+
+const MAIL = "orchard-reader-support@googlegroups.com";
+
+/** What is kept, and where it goes. Every line is a claim about the server or the browser: change it with them. */
+function Privacy({ onClose }: { onClose: () => void }) {
+  return (
+    <Reading id="privacy-title" title="Privacy" onClose={onClose}>
+      <ul>
+        <li><strong>In this browser.</strong> Your palaces and review dates are kept here. So is your account name, once you sign in.</li>
+        <li><strong>Without an account.</strong> A copy of your palaces also goes to our server, with no name on it. We delete it, and any room you made, about 30 days after your first save, even if you keep visiting. Your palaces stay in this browser.</li>
+        <li><strong>With an account.</strong> We keep the name you picked, your password in scrambled form, your palaces and review dates, and your rooms with a small copy of each photo.</li>
+        <li><strong>Sent to Claude.</strong> Anthropic's Claude gets your notes to split them into memories, your memories to write pictures for them, and a room photo to check it.</li>
+        <li><strong>Sent to World Labs.</strong> A photo that passes the check goes to World Labs, which builds the room. World Labs keeps it, even after it is deleted here.</li>
+        <li><strong>Voice.</strong> The microphone and Listen use your browser's speech tools. Some browsers send the sound or the words to their maker. We never get a recording.</li>
+        <li><strong>Cookie.</strong> One cookie keeps you signed in for 30 days, with or without a name. There is no advertising and no tracking.</li>
+        <li><strong>Limits and logs.</strong> To stop abuse, we count what each network address does in a day, and clear old counts later. Cloudflare hosts the site. It keeps logs of requests, and deleted data can be recovered there for up to 30 days.</li>
+        <li><strong>Deleting.</strong> Open Account, then Delete my account. That removes your account, palaces and rooms from our server and this browser. Without an account, deleting a palace removes our copy of it.</li>
+      </ul>
+      <p>Memory Palace is made by Abdou Ghanim. Questions about your data: <a className="link" href={`mailto:${MAIL}`}>{MAIL.split("@")[0]}@<wbr />{MAIL.split("@")[1]}</a></p>
+    </Reading>
   );
 }

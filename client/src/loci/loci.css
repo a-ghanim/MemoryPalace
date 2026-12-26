@@ -123,10 +123,12 @@
 
 /* Why this works */
 .sheet { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; background: rgb(10 9 12 / 0.6); }
-.sheet-body { width: min(620px, 100%); max-height: calc(100vh - 40px); overflow: auto; padding: 26px 28px; border-radius: 18px; background: var(--ink); font-size: 15.5px; line-height: 1.5; }
+.sheet-body { width: min(620px, 100%); max-height: calc(100vh - 40px); max-height: calc(100dvh - 40px); overflow: auto; padding: 26px 28px; border-radius: 18px; background: var(--ink); font-size: 15.5px; line-height: 1.5; }
 .sheet-body h1 { margin: 0 0 10px; font-size: 25px; letter-spacing: -0.02em; line-height: 1.15; }
 .sheet-body ul { padding-left: 18px; display: grid; gap: 8px; }
-.sheet-body a { color: var(--paper); text-underline-offset: 3px; }
+/* The sheets of reading: Tailwind takes paragraph margins away, so the blocks are spaced here. */
+article.sheet-body > * + * { margin-top: 12px; }
+.sheet-body a { color: var(--paper); text-underline-offset: 3px; overflow-wrap: anywhere; }
 
 @media (max-width: 640px) {
   .bar { top: 12px; left: 12px; right: 12px; }
@@ -241,7 +243,7 @@ button.step { cursor: pointer; }
 .field .hint { font-size: 12.5px; font-weight: 500; color: var(--muted); }
 .account-actions { display: grid; gap: 8px; margin-top: 16px; }
 .home-foot.is-note { margin-top: 6px; color: var(--ask); }
-/* The credit's name is an anchor, so it is given what `.loci button` gives every other .link: the line's own colour and weight. */
+/* The credit's links take the line's own colour and weight. Its name is an anchor, which `.loci button` does not reach. */
 .home-foot.is-credit { margin-top: 10px; }
 .home-foot.is-credit .link { font: inherit; color: inherit; }
 .panel-help .link { font-size: inherit; }
