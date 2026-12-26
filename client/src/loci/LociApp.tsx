@@ -50,7 +50,10 @@ export default function LociApp() {
   useEffect(() => {
     const press = (e: MouseEvent) => {
       const button = e.target instanceof Element ? e.target.closest("button") : null;
-      if (button && document.activeElement !== button) button.focus({ preventScroll: true });
+      if (!button || document.activeElement === button) return;
+      // Enter in a field also clicks its form's button, with no pointer: the cursor stays in the field.
+      if (e.detail === 0 && button.form?.contains(document.activeElement)) return;
+      button.focus({ preventScroll: true });
     };
     addEventListener("click", press, true);
     return () => removeEventListener("click", press, true);
