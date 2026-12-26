@@ -132,9 +132,9 @@ article.sheet-body ul.is-plain { padding-left: 0; list-style: none; }
 article.sheet-body > * + * { margin-top: 12px; }
 .sheet-body a { color: var(--paper); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
 /* A sheet of reading keeps Close in view: it stays at the foot, on the sheet's own ink, while the text scrolls above.
-   The foot carries the sheet's bottom padding so no text shows under it, and the scroll padding keeps a focused link clear of it. */
+   The foot carries the sheet's bottom padding, and hangs a pixel past the edge, so no text shows under it; and the scroll padding keeps a focused link clear of it. */
 article.sheet-body { padding-bottom: 0; scroll-padding-bottom: 84px; }
-.sheet-foot { position: sticky; bottom: 0; margin-inline: -28px; padding: 10px 28px 20px; border-top: 1px solid var(--line); background: var(--ink); }
+.sheet-foot { position: sticky; bottom: -1px; margin-inline: -28px; padding: 10px 28px 21px; border-top: 1px solid var(--line); background: var(--ink); }
 
 @media (max-width: 640px) {
   .bar { top: 12px; left: 12px; right: 12px; }

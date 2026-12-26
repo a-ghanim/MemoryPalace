@@ -45,6 +45,16 @@ export default function LociApp() {
   const [privacy, setPrivacy] = useState<HTMLElement | null>(null);
   const [account, setAccount] = useState(false);
   useEffect(startSync, []);
+  // Safari does not focus a button that is clicked, and the sheets give focus back to whatever had it when they opened.
+  // So a clicked button takes focus first, as it already does in other browsers.
+  useEffect(() => {
+    const press = (e: MouseEvent) => {
+      const button = e.target instanceof Element ? e.target.closest("button") : null;
+      if (button && document.activeElement !== button) button.focus({ preventScroll: true });
+    };
+    addEventListener("click", press, true);
+    return () => removeEventListener("click", press, true);
+  }, []);
   const userId = useAuth((s) => s.user?.id);
   // Your own rooms come with your account, so they are fetched again when it changes.
   useEffect(() => void useMadePlaces.getState().load(), [userId]);
