@@ -40,8 +40,9 @@ export default function LociApp() {
   const stage = useRef<StageHandle>(null);
   // Walked off the stop's view: pressing the current stop then brings you back to it.
   const [walked, setWalked] = useState(false);
-  const [science, setScience] = useState(false);
-  const [privacy, setPrivacy] = useState(false);
+  // A sheet of reading is open while this holds what was pressed to open it.
+  const [science, setScience] = useState<HTMLElement | null>(null);
+  const [privacy, setPrivacy] = useState<HTMLElement | null>(null);
   const [account, setAccount] = useState(false);
   useEffect(startSync, []);
   const userId = useAuth((s) => s.user?.id);
@@ -107,15 +108,15 @@ export default function LociApp() {
       />
       <div className={sheetOpen ? "under is-under" : "under"} {...(sheetOpen ? { inert: "" } : {})}>
       <Bar palace={palace} screen={screen} />
-      {screen === "home" && <Home onScience={() => setScience(true)} onPrivacy={() => setPrivacy(true)} onAccount={() => setAccount(true)} onPlaces={() => setPlaces(true)} onExamples={() => setExamples(true)} />}
+      {screen === "home" && <Home onScience={setScience} onPrivacy={setPrivacy} onAccount={() => setAccount(true)} onPlaces={() => setPlaces(true)} onExamples={() => setExamples(true)} />}
       {screen === "make" && <Make />}
       {screen === "place" && palace && <Place palace={palace} stage={stage} />}
       {screen === "walk" && palace && <Walk palace={palace} ready={ready} walkable={!!place.floor} onBack={walked ? () => { const m = ready[stop]; if (m?.at && m.from) stage.current?.go(m.from, m.at, false, true); } : undefined} />}
       {screen === "recall" && palace && asking && <Recall key={asking.id + session!.queue.length} palace={palace} memory={asking} />}
       {screen === "done" && palace && session && <Done palace={palace} got={session.got} missed={session.missed} />}
       </div>
-      {science && <Science onClose={() => setScience(false)} />}
-      {privacy && <Privacy onClose={() => setPrivacy(false)} />}
+      {science && <Science opener={science} onClose={() => setScience(null)} />}
+      {privacy && <Privacy opener={privacy} onClose={() => setPrivacy(null)} />}
       {account && <Account onClose={() => setAccount(false)} />}
       {places && <Places onClose={() => setPlaces(false)} />}
       {examples && <Examples onClose={() => setExamples(false)} />}
@@ -142,7 +143,7 @@ function Bar({ palace, screen }: { palace: Palace | null; screen: string }) {
   );
 }
 
-function Home({ onScience, onPrivacy, onAccount, onPlaces, onExamples }: { onScience: () => void; onPrivacy: () => void; onAccount: () => void; onPlaces: () => void; onExamples: () => void }) {
+function Home({ onScience, onPrivacy, onAccount, onPlaces, onExamples }: { onScience: (opener: HTMLElement) => void; onPrivacy: (opener: HTMLElement) => void; onAccount: () => void; onPlaces: () => void; onExamples: () => void }) {
   const role = useMadePlaces((s) => s.role);
   const mineMade = useMadePlaces((s) => s.made).filter((m) => m.mine);
   const madeToday = useMadePlaces((s) => s.limitWho) === "you";
@@ -163,7 +164,7 @@ function Home({ onScience, onPrivacy, onAccount, onPlaces, onExamples }: { onSci
       <h1 className="home-title">Put what you need to remember somewhere you can walk.</h1>
       <p className="home-lede">
         Pin each thing to a spot in a room, walk it once, then come back and say what is at each spot. What you miss comes back
-        sooner. <button className="link" onClick={onScience}>Why this works</button>
+        sooner. <button className="link" onClick={(e) => onScience(e.currentTarget)}>Why this works</button>
       </p>
       {palaces.length > 0 && (
         <ul className="list" aria-label="Your palaces">
@@ -219,7 +220,7 @@ function Home({ onScience, onPrivacy, onAccount, onPlaces, onExamples }: { onSci
         )}
       </p>
       {(away || note) && <p className="home-foot is-note" role="alert">{away || note}</p>}
-      <p className="home-foot is-credit">Made by <a className="link" href="https://abdou-ghanim.pages.dev">Abdou Ghanim</a><span aria-hidden="true"> · </span><button className="link" onClick={onPrivacy}>Privacy</button></p>
+      <p className="home-foot is-credit">Made by <a className="link" href="https://abdou-ghanim.pages.dev">Abdou Ghanim</a><span aria-hidden="true"> · </span><button className="link" onClick={(e) => onPrivacy(e.currentTarget)}>Privacy</button></p>
     </section>
   );
 }
@@ -1150,18 +1151,19 @@ function Examples({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** A sheet of reading. Close, Escape and the backdrop shut it; focus goes in, and back to what opened it. */
-function Reading({ id, title, onClose, children }: { id: string; title: string; onClose: () => void; children: React.ReactNode }) {
+/**
+ * A sheet of reading. Close, Escape and the backdrop shut it; focus goes in, and back to what opened it. The opener is
+ * passed in from its click, because Safari does not focus a button that is clicked.
+ */
+function Reading({ id, title, opener, onClose, children }: { id: string; title: string; opener: HTMLElement; onClose: () => void; children: React.ReactNode }) {
   const body = useRef<HTMLElement>(null);
-  const opener = useRef<Element | null>(document.activeElement);
   useEffect(() => {
     const key = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && onClose();
     addEventListener("keydown", key);
     body.current?.focus({ preventScroll: true });
     return () => {
       removeEventListener("keydown", key);
-      const was = opener.current;
-      if (was instanceof HTMLElement && was.isConnected) was.focus({ preventScroll: true });
+      if (opener.isConnected) opener.focus({ preventScroll: true });
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -1178,9 +1180,9 @@ function Reading({ id, title, onClose, children }: { id: string; title: string; 
   );
 }
 
-function Science({ onClose }: { onClose: () => void }) {
+function Science({ opener, onClose }: { opener: HTMLElement; onClose: () => void }) {
   return (
-    <Reading id="science-title" title="Why this works, and where it doesn't" onClose={onClose}>
+    <Reading id="science-title" title="Why this works, and where it doesn't" opener={opener} onClose={onClose}>
       <p>The method of loci pins things to places you walk in order. People trained in it recall more, and recall it in order.</p>
       <ul>
         <li>Across 13 trials the method helped, with a medium effect, though most trials had a high risk of bias. <a href="https://doi.org/10.1177/1747021821993457" target="_blank" rel="noreferrer">Twomey &amp; Kroneisen, 2021</a></li>
@@ -1197,9 +1199,9 @@ function Science({ onClose }: { onClose: () => void }) {
 const MAIL = "orchard-reader-support@googlegroups.com";
 
 /** What is kept, and where it goes. Every line is a claim about the server or the browser: change it with them. */
-function Privacy({ onClose }: { onClose: () => void }) {
+function Privacy({ opener, onClose }: { opener: HTMLElement; onClose: () => void }) {
   return (
-    <Reading id="privacy-title" title="Privacy" onClose={onClose}>
+    <Reading id="privacy-title" title="Privacy" opener={opener} onClose={onClose}>
       <ul className="is-plain">
         <li><strong>In this browser.</strong> Your palaces and review dates are kept here. So is your account name, once you sign in.</li>
         <li><strong>Without an account.</strong> Your palaces are also copied to our server, with no name on them. A room you make is kept there too, with a small copy of its photo. We delete all of it about 30 days after your first save, even if you keep visiting. Your palaces stay in this browser.</li>
