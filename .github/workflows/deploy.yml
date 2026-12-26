@@ -1,0 +1,67 @@
+name: CI / Deploy
+
+# Pull requests: type-check, test and build.
+# Push to cloudflare-demo (every merge): the same checks, then `npm run deploy` (cf deploy), which ships the Worker
+# (memory-palace-api) to Cloudflare. The Pages project (the-memory-palace) only forwards to it.
+
+on:
+  pull_request:
+  push:
+    branches: [cloudflare-demo]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Type-check client and server
+        run: npm run check
+      - name: Test
+        run: npm test
+      - name: Build
+        run: npm run build
+
+  deploy:
+    needs: check
+    if: github.ref == 'refs/heads/cloudflare-demo' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      # Without a token nothing is deployed from here, and the run says so instead of failing.
+      - name: Check the deploy token
+        id: token
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::warning::No CLOUDFLARE_API_TOKEN secret (Workers Scripts: Edit), so this push was not deployed. Run npm run deploy by hand."
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.token.outputs.present
+      - uses: actions/setup-node@v4
+        if: steps.token.outputs.present
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+        if: steps.token.outputs.present
+      - name: Deploy the Worker
+        if: steps.token.outputs.present
+        run: npm run deploy
