@@ -2,6 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import { handleAsNodeRequest } from "cloudflare:node";
 import { createServer } from "node:http";
 import type { Express } from "express";
+import { addressKey } from "./address";
 import { createApp } from "./app";
 import { openDatabase } from "./db";
 import { deleteStaleGuests } from "./auth";
@@ -45,7 +46,7 @@ export class Server extends DurableObject<Env> {
 
 export default {
   async fetch(request: Request, env: Env) {
-    const visitor = request.headers.get("cf-connecting-ip") ?? "local";
+    const visitor = addressKey(request.headers.get("cf-connecting-ip") ?? "local");
     const { success } = await env.FLOOD.limit({ key: visitor });
     if (!success) {
       return Response.json(
