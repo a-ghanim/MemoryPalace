@@ -1,0 +1,6 @@
+# Memory Palace is one page. Only the API is kept out.
+User-agent: *
+Allow: /
+Disallow: /api/
+
+Sitemap: https://the-memory-palace.pages.dev/sitemap.xml
