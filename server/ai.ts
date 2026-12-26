@@ -36,6 +36,16 @@ interface GenerateOptions {
   image?: string;
 }
 
+/**
+ * One line in the log for each model run: the model and the tokens it spent. No words, nobody named. When a declined
+ * request is run again on another model, the API's top counts are only the second one's, so each run has its own line.
+ */
+function logUsage({ model, usage }: Pick<Anthropic.Beta.BetaMessage, "model" | "usage">) {
+  for (const run of usage.iterations?.length ? usage.iterations : [{ ...usage, model }]) {
+    console.log(`Claude call: model=${("model" in run && run.model) || model} input_tokens=${run.input_tokens} output_tokens=${run.output_tokens}`);
+  }
+}
+
 export async function generateText({ system, prompt, care = "quick", maxTokens = 8_000, used, image }: GenerateOptions): Promise<string> {
   if (!aiConfigured()) throw new Error("AI service not configured");
   client ??= new Anthropic({ apiKey: process.env.AI_API_KEY });
@@ -72,6 +82,7 @@ export async function generateText({ system, prompt, care = "quick", maxTokens =
     if (error instanceof Anthropic.APIError) throw new Error("The AI is unavailable right now. Try again later.");
     throw error;
   }
+  logUsage(message);
   if (used) {
     used.tokensIn += message.usage.input_tokens;
     used.tokensOut += message.usage.output_tokens;

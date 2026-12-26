@@ -1,12 +1,13 @@
 import type { Request } from "express";
 import { sql } from "drizzle-orm";
 import { usage } from "@shared/schema";
+import { addressKey } from "./address";
 import { db } from "./db";
 
 /**
  * Daily allowances. Each visitor gets a share, and the site as a whole has a cap for each kind.
  * The example palaces need none of it, so they keep working when the AI share is spent.
- * "Visitor" is an IP address, so people on one campus network share these numbers.
+ * "Visitor" is an IP address (on IPv6, its /64 block), so people on one campus network share these numbers.
  *
  * Rooms cost the owner real money at World Labs ($0.50 a draft, plus a step with no published
  * price), so visitors get one a day and the site three. Each photo is checked by Claude first
@@ -66,14 +67,34 @@ const MESSAGES: Record<Allowance, [visitor: string, everyone: string]> = {
 const PER_MINUTE = 90; // a signed-in visitor with 30 palaces pushes all 30 on load
 const recent = new Map<string, number[]>();
 
+const visitorOf = (req: Request) => addressKey(String(req.headers["cf-connecting-ip"] ?? req.ip));
+
 export function slowDown(req: Request) {
-  const visitor = String(req.headers["cf-connecting-ip"] ?? req.ip);
+  const visitor = visitorOf(req);
   const now = Date.now();
   const times = (recent.get(visitor) ?? []).filter((t) => now - t < 60_000);
   if (times.length >= PER_MINUTE) throw new LimitReached("That's a lot of changes at once. Wait a minute and try again.");
   times.push(now);
   recent.set(visitor, times);
-  if (recent.size > 5_000) for (const [key, list] of recent) if (list.every((t) => now - t >= 60_000)) recent.delete(key);
+  if (recent.size > 5_000) forgetOldBursts(now);
+}
+
+/** Drops the visitors who have changed nothing in the last minute. */
+function forgetOldBursts(now: number) {
+  for (const [key, list] of recent) if (list.every((t) => now - t >= 60_000)) recent.delete(key);
+}
+
+const today = () => new Date().toISOString().slice(0, 10);
+
+const deleteCountsBefore = (day: string) => db.delete(usage).where(sql`${usage.day} < ${day}`).run();
+
+/**
+ * Deletes what was counted on earlier days. The daily alarm (server/worker.ts) calls this, so the counts go
+ * within two days even if nobody comes back. The Privacy sheet says so: change them together.
+ */
+export function forgetOldCounts() {
+  deleteCountsBefore(today());
+  forgetOldBursts(Date.now());
 }
 
 function countFor(day: string, scope: string): number {
@@ -82,8 +103,8 @@ function countFor(day: string, scope: string): number {
 }
 
 function scopes(req: Request, kind: Allowance) {
-  const day = new Date().toISOString().slice(0, 10);
-  return { day, visitor: `${kind}:${req.headers["cf-connecting-ip"] ?? req.ip}`, everyone: `${kind}:*` };
+  const day = today();
+  return { day, visitor: `${kind}:${visitorOf(req)}`, everyone: `${kind}:*` };
 }
 
 /** Throws LimitReached if the visitor or the site has none of this allowance left; takes nothing. */
@@ -109,7 +130,7 @@ export function spend(req: Request, kind: Allowance) {
   const { day, visitor, everyone } = scopes(req, kind);
   peek(req, kind);
 
-  db.delete(usage).where(sql`${usage.day} < ${day}`).run();
+  deleteCountsBefore(day);
   for (const scope of [visitor, everyone]) {
     db.insert(usage)
       .values({ day, scope, count: 1 })

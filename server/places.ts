@@ -188,11 +188,13 @@ async function advance(place: PlaceRow): Promise<PlaceRow> {
   return splat ? set({ state: "ready", splat, operation: null }) : set({ state: "failed", error: "World Labs finished but sent no room back." });
 }
 
-const makeInput = z.object({
+export const makeInput = z.object({
   name: z.string().trim().min(1).max(60),
   quality: z.enum(["draft", "full"]),
   portrait: z.boolean(),
-  images: z.array(z.string().regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/).max(3_000_000)).min(1).max(64),
+  // Counted before any is looked at: zod 3 goes on past max() and keeps a fault for every item, enough from
+  // one request to run the server out of memory (GHSA-mrhx-c7xc-m3w5, fixed only in zod 4).
+  images: z.array(z.unknown()).max(64).pipe(z.array(z.string().regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/).max(3_000_000)).min(1)),
   // A small copy of the first photo, about 640 px on the long side, to show while the room opens.
   poster: z.string().regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/).max(POSTER_MAX).optional(),
 });

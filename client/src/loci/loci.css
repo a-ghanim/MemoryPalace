@@ -121,12 +121,20 @@
 .step.is-recalled { background: var(--got); color: var(--ink); }
 .step.is-here { background: var(--paper); color: var(--ink); }
 
-/* Why this works */
+/* The sheets, first made for Why this works */
 .sheet { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; background: rgb(10 9 12 / 0.6); }
-.sheet-body { width: min(620px, 100%); max-height: calc(100vh - 40px); overflow: auto; padding: 26px 28px; border-radius: 18px; background: var(--ink); font-size: 15.5px; line-height: 1.5; }
-.sheet-body h1 { margin: 0 0 10px; font-size: 25px; letter-spacing: -0.02em; line-height: 1.15; }
-.sheet-body ul { padding-left: 18px; display: grid; gap: 8px; }
-.sheet-body a { color: var(--paper); text-underline-offset: 3px; }
+.sheet-body { width: min(620px, 100%); max-height: calc(100vh - 40px); max-height: calc(100dvh - 40px); overflow: auto; padding: 26px 28px; border-radius: 18px; background: var(--ink); font-size: 15.5px; line-height: 1.5; }
+.sheet-body h1 { margin: 0 0 10px; font-size: 25px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; }
+/* Lists of reading have bullets; a list whose bold labels already mark the rows has none, and no indent. */
+article.sheet-body ul { padding-left: 18px; display: grid; gap: 8px; list-style: disc; }
+article.sheet-body ul.is-plain { padding-left: 0; list-style: none; }
+/* The sheets of reading: Tailwind takes paragraph margins away, so the blocks are spaced here. */
+article.sheet-body > * + * { margin-top: 12px; }
+.sheet-body a { color: var(--paper); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+/* A sheet of reading keeps Close in view: it stays at the foot, on the sheet's own ink, while the text scrolls above.
+   The foot carries the sheet's bottom padding, and hangs a pixel past the edge, so no text shows under it; and the scroll padding keeps a focused link clear of it. */
+article.sheet-body { padding-bottom: 0; scroll-padding-bottom: 84px; }
+.sheet-foot { position: sticky; bottom: -1px; margin-inline: -28px; padding: 10px 28px 21px; border-top: 1px solid var(--line); background: var(--ink); }
 
 @media (max-width: 640px) {
   .bar { top: 12px; left: 12px; right: 12px; }
@@ -148,7 +156,8 @@ button.step { cursor: pointer; }
 .edit .field:first-child { margin-top: 8px; }
 .edit .field { margin-top: 10px; }
 .edit textarea { min-height: 0; }
-.home-foot { margin: 16px 0 0; font-size: 13.5px; color: var(--muted); }
+.home-foot { margin: 8px 0 0; font-size: 13.5px; color: var(--muted); }
+.home-foot > [aria-hidden] { margin-inline: 4px; }
 .home-foot strong { color: var(--paper); }
 .sheet-body.is-narrow { width: min(420px, 100%); }
 .sheet-body.is-room { width: min(520px, 100%); }
@@ -231,8 +240,9 @@ button.step { cursor: pointer; }
 @media (hover: none), (pointer: coarse) { .touch-hint { display: block; } }
 /* Once you have walked off the stop, the hint's place holds the way back. */
 .back-hint { margin: 8px 0 0; font-size: 12.5px; color: var(--muted); }
-/* Its link is the way back, so it gets a finger-sized target without looking any bigger. */
-.back-hint .link { display: inline-block; padding: 10px 0; }
+/* Its link is the way back, and the home foot's links sit close together, so they get a finger-sized target
+   without looking any bigger. */
+.back-hint .link, .home-foot .link { display: inline-block; padding: 10px 0; }
 .stage-room:focus-visible { outline: 2px solid var(--paper); outline-offset: -4px; }
 @keyframes mic-pulse { 50% { opacity: 0.7; } }
 @media (prefers-reduced-motion: reduce) { .mic.is-on { animation: none; } }
@@ -240,8 +250,14 @@ button.step { cursor: pointer; }
 /* Accounts: the hint under a field, the signed-in actions, and the note under the foot line. */
 .field .hint { font-size: 12.5px; font-weight: 500; color: var(--muted); }
 .account-actions { display: grid; gap: 8px; margin-top: 16px; }
-.home-foot.is-note { margin-top: 6px; color: var(--ask); }
-/* The credit's name is an anchor, so it is given what `.loci button` gives every other .link: the line's own colour and weight. */
-.home-foot.is-credit { margin-top: 10px; }
+.home-foot.is-note { margin-top: 0; color: var(--ask); }
+/* The credit's links take the line's own colour and weight. Its name is an anchor, which `.loci button` does not reach. */
+.home-foot.is-credit { margin-top: 0; }
 .home-foot.is-credit .link { font: inherit; color: inherit; }
 .panel-help .link { font-size: inherit; }
+/* A text link under the pointer: the line under it thickens, and a muted one takes the paper colour. Kept
+   after the credit's rule above, which it has to win over. */
+.loci .link:hover, .loci .sheet-body a:hover { color: var(--paper); text-decoration-thickness: 2px; }
+/* A link sits a word space (under 3 px at the small sizes) from the word before it, so its focus ring is
+   thinner and closer than a button's: 2 px out in all, where the ring above reaches 5. */
+.loci .link:focus-visible, .loci .sheet-body a:focus-visible { outline-width: 2px; outline-offset: 0; }

@@ -45,5 +45,11 @@
     "vite": "^7.1.9",
     "vitest": "^3.2.7"
   },
-  "private": true
+  "private": true,
+  "overrides": {
+    "@esbuild-kit/core-utils": {
+      "esbuild": "^0.25.0"
+    },
+    "tinypool": "^2.1.2"
+  }
 }
