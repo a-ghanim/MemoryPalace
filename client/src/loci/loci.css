@@ -124,11 +124,17 @@
 /* The sheets, first made for Why this works */
 .sheet { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; background: rgb(10 9 12 / 0.6); }
 .sheet-body { width: min(620px, 100%); max-height: calc(100vh - 40px); max-height: calc(100dvh - 40px); overflow: auto; padding: 26px 28px; border-radius: 18px; background: var(--ink); font-size: 15.5px; line-height: 1.5; }
-.sheet-body h1 { margin: 0 0 10px; font-size: 25px; letter-spacing: -0.02em; line-height: 1.15; }
-.sheet-body ul { padding-left: 18px; display: grid; gap: 8px; }
+.sheet-body h1 { margin: 0 0 10px; font-size: 25px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; }
+/* Lists of reading have bullets; a list whose bold labels already mark the rows has none, and no indent. */
+article.sheet-body ul { padding-left: 18px; display: grid; gap: 8px; list-style: disc; }
+article.sheet-body ul.is-plain { padding-left: 0; list-style: none; }
 /* The sheets of reading: Tailwind takes paragraph margins away, so the blocks are spaced here. */
 article.sheet-body > * + * { margin-top: 12px; }
-.sheet-body a { color: var(--paper); text-underline-offset: 3px; overflow-wrap: anywhere; }
+.sheet-body a { color: var(--paper); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+/* A sheet of reading keeps Close in view: it stays at the foot, on the sheet's own ink, while the text scrolls above.
+   The foot carries the sheet's bottom padding so no text shows under it, and the scroll padding keeps a focused link clear of it. */
+article.sheet-body { padding-bottom: 0; scroll-padding-bottom: 84px; }
+.sheet-foot { position: sticky; bottom: 0; margin-inline: -28px; padding: 10px 28px 20px; border-top: 1px solid var(--line); background: var(--ink); }
 
 @media (max-width: 640px) {
   .bar { top: 12px; left: 12px; right: 12px; }
@@ -249,7 +255,7 @@ button.step { cursor: pointer; }
 .panel-help .link { font-size: inherit; }
 /* A text link under the pointer: the line under it thickens, and a muted one takes the paper colour. Kept
    after the credit's rule above, which it has to win over. */
-.loci .link:hover { color: var(--paper); text-decoration-thickness: 2px; }
+.loci .link:hover, .loci .sheet-body a:hover { color: var(--paper); text-decoration-thickness: 2px; }
 /* A link sits a word space (under 3 px at the small sizes) from the word before it, so its focus ring is
    thinner and closer than a button's: 2 px out in all, where the ring above reaches 5. */
-.loci .link:focus-visible { outline-width: 2px; outline-offset: 0; }
+.loci .link:focus-visible, .loci .sheet-body a:focus-visible { outline-width: 2px; outline-offset: 0; }

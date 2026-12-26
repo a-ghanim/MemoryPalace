@@ -1170,7 +1170,9 @@ function Reading({ id, title, onClose, children }: { id: string; title: string; 
       <article ref={body} tabIndex={-1} className="sheet-body" onClick={(e) => e.stopPropagation()}>
         <h1 id={id}>{title}</h1>
         {children}
-        <button className="btn is-go" onClick={onClose}>Close</button>
+        <div className="sheet-foot">
+          <button className="btn is-go" onClick={onClose}>Close</button>
+        </div>
       </article>
     </div>
   );
@@ -1198,7 +1200,7 @@ const MAIL = "orchard-reader-support@googlegroups.com";
 function Privacy({ onClose }: { onClose: () => void }) {
   return (
     <Reading id="privacy-title" title="Privacy" onClose={onClose}>
-      <ul>
+      <ul className="is-plain">
         <li><strong>In this browser.</strong> Your palaces and review dates are kept here. So is your account name, once you sign in.</li>
         <li><strong>Without an account.</strong> Your palaces are also copied to our server, with no name on them. A room you make is kept there too, with a small copy of its photo. We delete all of it about 30 days after your first save, even if you keep visiting. Your palaces stay in this browser.</li>
         <li><strong>With an account.</strong> We keep the name you picked, your password in scrambled form, your palaces and review dates, and your rooms with a small copy of each photo.</li>
